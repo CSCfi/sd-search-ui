@@ -54,15 +54,28 @@ export const contentConfig = {
     filterHintHtml:
       'The fields display available values and the number of matching images. Selecting multiple values within the same field uses OR logic, while selections across different fields use AND logic. For more information, click the <strong>?</strong> Help icon in the top-right corner.',
     scopeStatus: {
-      all: 'Search both clinical and non-clinical images.',
-      clinical: 'Search clinical images only.',
-      non_clinical: 'Search non-clinical images only.',
+      clinical: {
+        heading: 'Clinical search',
+        description: 'Search clinical images only.',
+        emptyResults: 'Start by selecting filters to search clinical images.',
+        observationHint: 'Applies to the Diagnosis filter.',
+      },
+      non_clinical: {
+        heading: 'Non-clinical search',
+        description: 'Search non-clinical images only.',
+        emptyResults: 'Start by selecting filters to search non-clinical images.',
+        observationHint: 'Applies to the Finding filter.',
+      },
     },
-    scopeLocked: {
-      clinical:
-        'Not available while searching non-clinical images only. Remove {fields} to use these filters.',
-      non_clinical:
-        'Not available while searching clinical images only. Remove {fields} to use these filters.',
+    scopeChange: {
+      pending: 'Checking your selections for {scope} images...',
+      failed: 'Could not check your selections for {scope} images. Try again.',
+      removedFull: 'Removed because they are not available for {scope} images: {list}.',
+      removedCollapsed:
+        'Removed {count} selections that are not available for {scope} images: {list}.',
+      showDetails: 'Show details',
+      hideDetails: 'Hide details',
+      dismissLabel: 'Dismiss notice',
     },
   },
   aiSearch: {

@@ -4,53 +4,46 @@
 # A service that needs to diverge from this structure creates config/<service>/groups.yaml
 # and the build resolver picks it up automatically.
 #
-# Groups with a parent render as labelled subgroups inside their parent scope panel.
-# Groups without a parent render flat.
+# A group renders only the fields that belong to the selected scope, so one group can hold
+# fields of both scopes (for example Diagnosis and Finding in Observation).
+# A group with an empty label renders without a heading.
 
 - id: description
-  label: "Description"
+  label: ''
   fields:
     - dataset_title
     - dataset_description
-    - observation_type
 
 - id: subject
-  label: "Biological being"
+  label: 'Biological being'
   fields:
     - anatomical_site
     - sex
     - age_at_extraction
+    - animal_species
+    - animal_strain
 
 - id: sample
-  label: "Sample preparation"
+  label: 'Sample preparation'
   fields:
     - block_preparation
     - specimen_type
     - fixation_type
 
 - id: staining
-  label: "Staining"
+  label: 'Staining'
   fields:
     - staining_target
     - staining_procedure
     - staining_substance
 
-- id: clinical
-  label: "Clinical"
+- id: observation
+  label: 'Observation'
   fields:
+    - observation_type
     - diagnosis
-
-- id: non_clinical
-  label: "Non-clinical"
-  fields:
-    - animal_species
     - finding
     - control_terminology
-
-- id: finding_details
-  label: "Finding details"
-  parent: non_clinical
-  fields:
     - finding_severity
     - finding_chronicity
     - finding_distribution

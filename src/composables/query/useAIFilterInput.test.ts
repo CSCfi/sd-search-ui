@@ -10,8 +10,8 @@ import {
   interpretFilters,
 } from '@/services/api'
 import { useAIFilterInput } from '@/composables/query/useAIFilterInput'
+import { useScopeChange } from '@/composables/ui/useScopeChange'
 import { useSearchStore } from '@/stores/searchStore'
-import { fieldsConfig } from '@/services/config'
 import type {
   AIInterpretation,
   BeaconFilteringScope,
@@ -35,15 +35,15 @@ vi.mock('@/services/api', () => ({
 
 const BOTH = ['clinical', 'non_clinical']
 
-function term(id: string, type: string, scopes: string[], label = id) {
-  return { id, type, label, description: '', scopes }
+function term(id: string, type: string, scopes: string[], label = id, controlledValues?: string[]) {
+  return { id, type, label, description: '', scopes, controlledValues }
 }
 
 const TERMS = {
   meta: { apiVersion: '2.0', beaconId: 'test', returnedSchemas: [] },
   response: {
     filteringTerms: [
-      term('sex', 'controlledValue', BOTH, 'Sex'),
+      term('sex', 'controlledValue', BOTH, 'Sex', ['Female', 'Male']),
       term('age_at_extraction', 'iso8601Range', BOTH, 'Age at extraction'),
       term('dataset_title', 'text', BOTH),
       term('diagnosis', 'ontology', ['clinical'], 'Diagnosis'),
@@ -90,7 +90,10 @@ describe('useAIFilterInput', () => {
     store = useSearchStore()
     vi.mocked(getFilteringTerms).mockResolvedValue(TERMS)
     vi.mocked(getFilteringScopes).mockResolvedValue(SCOPES)
-    vi.mocked(getFieldValues).mockResolvedValue(DIAGNOSIS_VALUES)
+    // The API lists nothing for sex, so its static controlledValues apply.
+    vi.mocked(getFieldValues).mockImplementation(async (fieldId) =>
+      fieldId === 'sex' ? [] : DIAGNOSIS_VALUES,
+    )
   })
 
   it('writes the returned filters, commits once and reports success', async () => {
@@ -212,32 +215,24 @@ describe('useAIFilterInput', () => {
     expect(store.draftFilters.map((f) => f.id)).toEqual(['dataset_title', 'sex'])
   })
 
-  it('labels ontology concept ids and falls back to the id when not listed', async () => {
-    respond('Carcinoma', [aiFilter('diagnosis', ['68453008', '111'])])
+  it('labels ontology concept ids from the value list of the scope', async () => {
+    respond('Carcinoma', [aiFilter('diagnosis', ['68453008'])])
     const { api } = setup()
     await api.submit('carcinoma')
-    const diagnosis = store.draftFilters.find((f) => f.id === 'diagnosis')
-    expect(diagnosis).toMatchObject({
-      value: ['68453008', '111'],
-      label: ['Carcinoma', '111'],
+    expect(store.draftFilters.find((f) => f.id === 'diagnosis')).toMatchObject({
+      value: ['68453008'],
+      label: ['Carcinoma'],
       includeDescendantTerms: true,
     })
   })
 
-  it('takes labels from the draft for selected concept ids and fetches only for new ones', async () => {
-    store.setFilter('diagnosis', ['68453008'], ['Carcinoma'], true)
-    respond('More', [aiFilter('diagnosis', ['68453008'])])
+  it('prefers the label on the draft for an already selected concept id', async () => {
+    store.setFilter('diagnosis', ['68453008'], ['Carcinoma (draft label)'], true)
+    respond('Same', [aiFilter('diagnosis', ['68453008'])])
     const { api } = setup()
     await api.submit('same')
-    expect(getFieldValues).not.toHaveBeenCalled()
-    expect(store.draftFilters.find((f) => f.id === 'diagnosis')?.label).toEqual(['Carcinoma'])
-
-    respond('More', [aiFilter('diagnosis', ['68453008', '111'])])
-    await api.submit('add one')
-    expect(getFieldValues).toHaveBeenCalledTimes(1)
     expect(store.draftFilters.find((f) => f.id === 'diagnosis')?.label).toEqual([
-      'Carcinoma',
-      '111',
+      'Carcinoma (draft label)',
     ])
   })
 
@@ -304,56 +299,129 @@ describe('useAIFilterInput', () => {
     expect(store.draftFilters).toEqual([])
   })
 
-  it('does not touch the tab when scope tabs are off, and still replaces the draft', async () => {
-    const original = fieldsConfig.scope_tabs
-    fieldsConfig.scope_tabs = false
-    try {
-      store.setFilter('diagnosis', ['68453008'])
-      respond('Finding', [aiFilter('finding', ['68453008'])])
-      const switchScope = vi.spyOn(store, 'switchScope')
-      const { api } = setup()
+  it('switches to the single scope of the returned fields before writing filters', async () => {
+    store.setFilter('diagnosis', ['68453008'])
+    respond('Finding', [aiFilter('finding', ['68453008'])])
+    const switchScope = vi.spyOn(store, 'switchScope')
+    const setFilter = vi.spyOn(store, 'setFilter')
+    const { api } = setup()
 
-      await api.submit('finding')
+    await api.submit('finding')
 
-      expect(switchScope).not.toHaveBeenCalled()
-      expect(store.datasetType).toBe('all')
-      expect(store.draftFilters.map((f) => f.id)).toEqual(['finding'])
-      expect(api.state.value).toEqual({
-        kind: 'success',
-        interpretation: 'Finding',
-        removed: [],
-      })
-    } finally {
-      fieldsConfig.scope_tabs = original
-    }
+    expect(store.datasetType).toBe('non_clinical')
+    expect(switchScope.mock.invocationCallOrder[0]).toBeLessThan(
+      setFilter.mock.invocationCallOrder.at(-1)!,
+    )
+    expect(api.state.value).toEqual({
+      kind: 'success',
+      interpretation: 'Finding',
+      switchedTo: 'Non-clinical',
+      removed: ['Diagnosis'],
+    })
+    expect(store.committedDatasetType).toBe('non_clinical')
   })
 
-  it('switches to the single scope of the returned fields before writing filters', async () => {
-    const original = fieldsConfig.scope_tabs
-    fieldsConfig.scope_tabs = true
-    try {
-      store.setFilter('diagnosis', ['68453008'])
-      respond('Finding', [aiFilter('finding', ['68453008'])])
-      const switchScope = vi.spyOn(store, 'switchScope')
-      const setFilter = vi.spyOn(store, 'setFilter')
-      const { api } = setup()
+  it('requests the value lists for the scope the AI switches to', async () => {
+    respond('Finding', [aiFilter('finding', ['68453008'])])
+    const { api } = setup()
+    await api.submit('finding')
+    expect(getFieldValues).toHaveBeenCalledWith('finding', 'non_clinical')
+  })
 
-      await api.submit('finding')
+  it('requests the value lists for the current scope when the scope stays', async () => {
+    store.resetScope('clinical')
+    respond('Male', [aiFilter('sex', 'Male'), aiFilter('diagnosis', ['68453008'])])
+    const { api } = setup()
+    await api.submit('male')
+    expect(getFieldValues).toHaveBeenCalledWith('sex', 'clinical')
+    expect(getFieldValues).toHaveBeenCalledWith('diagnosis', 'clinical')
+  })
 
-      expect(store.datasetType).toBe('non_clinical')
-      expect(switchScope.mock.invocationCallOrder[0]).toBeLessThan(
-        setFilter.mock.invocationCallOrder.at(-1)!,
-      )
-      expect(api.state.value).toEqual({
-        kind: 'success',
-        interpretation: 'Finding',
-        switchedTo: 'Non-clinical',
-        removed: ['Diagnosis'],
-      })
-      expect(store.committedDatasetType).toBe('non_clinical')
-    } finally {
-      fieldsConfig.scope_tabs = original
-    }
+  it('does not request any value list when the scope is mixed', async () => {
+    respond('Mix', [aiFilter('diagnosis', ['68453008']), aiFilter('finding', ['68453008'])])
+    const { api } = setup()
+    await api.submit('mix')
+    expect(api.state.value).toEqual({ kind: 'mixed-scope' })
+    expect(getFieldValues).not.toHaveBeenCalled()
+  })
+
+  it('drops values the scope does not offer and lists them as removed', async () => {
+    store.resetScope('clinical')
+    respond('Carcinoma', [
+      aiFilter('diagnosis', ['68453008', '111']),
+      aiFilter('sex', 'Unknown'),
+      aiFilter('dataset_title', 'lung'),
+    ])
+    const { api } = setup()
+
+    expect(await api.submit('x')).toBe(true)
+
+    expect(store.draftFilters.map((f) => [f.id, f.value])).toEqual([['diagnosis', ['68453008']]])
+    expect(store.draftFilters[0]?.label).toEqual(['Carcinoma'])
+    expect(api.state.value).toEqual({
+      kind: 'success',
+      interpretation: 'Carcinoma',
+      removed: ['Diagnosis: 111', 'Sex: Unknown'],
+    })
+  })
+
+  it('applies nothing and reports not understood when no returned value is available', async () => {
+    store.resetScope('clinical')
+    store.setFilter('sex', 'Male')
+    respond('Odd', [aiFilter('diagnosis', ['111'])])
+    const commit = vi.spyOn(store, 'commit')
+    const { api } = setup()
+
+    expect(await api.submit('odd')).toBe(false)
+
+    expect(api.state.value).toEqual({ kind: 'not-understood', interpretation: 'Odd' })
+    expect(store.draftFilters).toEqual([{ id: 'sex', value: 'Male', operator: '=' }])
+    expect(commit).not.toHaveBeenCalled()
+  })
+
+  it('still clears the form when the response is an empty filter set', async () => {
+    store.resetScope('clinical')
+    store.setFilter('sex', 'Male')
+    respond('Cleared', [])
+    const { api } = setup()
+    expect(await api.submit('clear')).toBe(true)
+    expect(store.draftFilters).toEqual([])
+  })
+
+  it('switches the scope without the manual scope-change action', async () => {
+    store.setFilter('diagnosis', ['68453008'])
+    respond('Finding', [aiFilter('finding', ['68453008'])])
+    const selectScope = vi.spyOn(store, 'selectScope')
+    const { api } = setup()
+    await api.submit('finding')
+    expect(selectScope).not.toHaveBeenCalled()
+    expect(store.committedFilters.map((f) => f.id)).toEqual(['finding'])
+  })
+
+  it('blocks submit while a scope change is pending', async () => {
+    store.resetScope('clinical')
+    store.setFilter('sex', ['Male'])
+    vi.mocked(getFieldValues).mockReturnValue(new Promise(() => {}))
+    respond('Male', [aiFilter('sex', 'Male')])
+
+    let ai!: ReturnType<typeof useAIFilterInput>
+    let scopeChange!: ReturnType<typeof useScopeChange>
+    const Host = defineComponent({
+      setup() {
+        ai = useAIFilterInput()
+        scopeChange = useScopeChange()
+        return () => null
+      },
+    })
+    mount(Host, { global: { plugins: [[VueQueryPlugin, { queryClient: new QueryClient() }]] } })
+
+    expect(ai.isBlocked.value).toBe(false)
+    void scopeChange.changeScope('non_clinical')
+    await flushPromises()
+    expect(ai.isBlocked.value).toBe(true)
+
+    expect(await ai.submit('male')).toBe(false)
+    expect(interpretFilters).not.toHaveBeenCalled()
   })
 
   it('keeps the active tab when only shared fields are returned', async () => {
@@ -486,6 +554,10 @@ describe('useAIFilterInput', () => {
     [
       'a tab switch',
       (store: ReturnType<typeof useSearchStore>) => store.setDatasetType('clinical'),
+    ],
+    [
+      'a scope selector change',
+      (store: ReturnType<typeof useSearchStore>) => store.selectScope('clinical'),
     ],
   ])('aborts silently and applies nothing on %s while loading', async (_name, change) => {
     let signal!: AbortSignal

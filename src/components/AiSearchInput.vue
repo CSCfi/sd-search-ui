@@ -9,12 +9,14 @@ const MAX_LENGTH = 300
 const COUNTER_THRESHOLD = 250
 
 const { aiSearch: copy } = useContentConfig()
-const { state, submit, cancel, dismiss } = useAIFilterInput()
+const { state, isBlocked, submit, cancel, dismiss } = useAIFilterInput()
 
 const text = ref('')
 
 const isLoading = computed(() => state.value.kind === 'loading')
-const canApply = computed(() => text.value.trim().length > 0 && !isLoading.value)
+const canApply = computed(
+  () => text.value.trim().length > 0 && !isLoading.value && !isBlocked.value,
+)
 const showCounter = computed(() => text.value.length >= COUNTER_THRESHOLD)
 
 // Error and mixed scope are problems the user must notice (role="alert"); the rest is

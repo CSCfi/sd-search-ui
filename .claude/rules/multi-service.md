@@ -63,7 +63,7 @@ If a service needs a variant of a shared component that differs enough that slot
 
 ## fields.yaml (UI configuration)
 
-The existing `fields.yaml` (hidden fields, hidden field descriptions, hidden scopes, bordered groups/scopes) becomes a separate file per service rather than one shared file. Each service has its own complete file (for example `config/bigpicture/fields.yaml`, `config/<other-service>/fields.yaml`), and the build-time environment variable selects which one is loaded.
+The existing `fields.yaml` (hidden fields, hidden field descriptions, hidden scopes, bordered groups) becomes a separate file per service rather than one shared file. Each service has its own complete file (for example `config/bigpicture/fields.yaml`, `config/<other-service>/fields.yaml`), and the build-time environment variable selects which one is loaded.
 
 This is not a shared file filtered by a per-service allowlist; each service owns its file outright. The backend continues to serve all fields for a given scope regardless of which frontend service is querying it; the frontend's fields.yaml controls only what that service's UI shows, independent of any other service.
 
@@ -71,18 +71,17 @@ Supported keys:
 
 | Key | Type | Effect |
 |---|---|---|
-| `header` | `string[]` | Field ids rendered above the filter tabs (e.g. `observation_type`) |
 | `hidden` | `string[]` | Field ids hidden from the search form entirely |
 | `hidden_description` | `string[]` | Field ids whose info tooltip is suppressed |
-| `hidden_scopes` | `string[]` | Scope ids removed from the UI — tab, fields, and (if only one scope remains) the "All data" tab. When all scopes are hidden, the entire tab group including the observation type selector is hidden. The search query automatically targets the single remaining visible scope |
-| `bordered` | `string[]` | Group and scope ids rendered with a bordered box |
+| `hidden_scopes` | `string[]` | Scope ids removed from the UI — tab and fields. When only one scope remains visible, no tabs and no scope heading are shown, the frame is neutral, and the search targets that scope |
+| `bordered` | `string[]` | Group ids (from `groups.yaml`) rendered with a bordered box |
 | `complementary` | `boolean` (optional, default off) | Enables the complementary data feature: the "Search also for complementary data" toggle in `SearchForm`, the `?complementary=true` URL param, and complementary rows in results. When off/omitted, the toggle is hidden and `searchStore` ignores both toggle and URL attempts to enable it, so `includeComplementary` is never sent to the API |
 
-**`hidden_scopes` and `isShared` interaction:** A field is considered "shared" (rendered above the tabs in the common grid) only when it exists in every scope the backend reports via `/filtering_scopes` — not just the subset visible after `hidden_scopes` filtering. This means hiding a scope never accidentally promotes scope-specific fields (e.g. `diagnosis`) into the shared grid.
+**Which fields show:** the form shows a field only when its backend `scopes` include the selected scope. Fields that belong to every scope appear in both. `hidden_scopes` removes a scope's tab and its scope-only fields, and `hidden` still hides a field in every scope.
 
 ## groups.yaml (filter group structure)
 
-`groups.yaml` defines which filter fields belong to which UI groups, in what order they render, and which groups are subgroups of another (via `parent`).
+`groups.yaml` defines which filter fields belong to which UI groups and in what order they render. One set of groups serves both scopes. A group lists the fields of both scopes, and `SearchForm` renders only the fields of the selected scope (for example `diagnosis` and `finding` both sit in `observation`).
 
 The file lives at `config/groups.yaml` (shared default). A service that needs to diverge from the shared structure creates `config/<service>/groups.yaml` — the build resolver picks it up automatically with no code change required.
 
@@ -90,8 +89,7 @@ Schema:
 
 ```yaml
 - id: <group-id>
-  label: "Group label"
-  parent: <parent-group-id>   # optional — omit for root groups
+  label: "Group label"        # empty string renders the group without a heading
   fields:
     - field_id_1              # field ids in render order
     - field_id_2
@@ -99,9 +97,13 @@ Schema:
 
 Group order in the file is the render order. Field order within each group is also yaml-defined. A field absent from `groups.yaml` will not appear anywhere in the UI (silently dropped) — keep the file in sync with the backend's `/filtering_terms` field list.
 
-Groups without a `parent` render as flat sections. Groups with a `parent` render as labelled subgroups inside their parent's scope panel.
+A group with no field in the selected scope is not rendered. `observation_type` renders as the Summary / Distinct only switch (`ObservationTypeSelector`) wherever it is listed. A `parent` key in a group is not used any more and is ignored.
 
 **Starting point for a new service:** copy `config/groups.yaml` to `config/<service>/groups.yaml` and edit from there. Only do this when the service genuinely needs a different structure; if the shared default is correct, no copy is needed.
+
+## Scope selector and frame
+
+`SearchForm` exposes slots `scope-selector` (between the filter hint and the frame) and `scope-status` (inside the frame, under the description). The service view fills them with `ScopeSelector` and `ScopeStatus`. The frame is the tabpanel of the selected tab when more than one scope is visible, and a neutral container otherwise. Heading, description, empty-results text and observation helper per scope come from `content.search.scopeStatus` in `content.ts`, and the status messages from `content.search.scopeChange`.
 
 ## Theme (colors, fonts, logo)
 

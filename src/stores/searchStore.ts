@@ -3,11 +3,17 @@ import { computed, ref } from 'vue'
 import { router } from '@service-router'
 import type { BeaconQueryFilter } from '@/types/beacon.ts'
 import { fieldsConfig } from '@/services/config'
+import { splitByAvailability } from '@/utils/scopeValues'
 
 export type DatasetType = 'all' | 'clinical' | 'non_clinical'
 
+/** What a scope change removed from the draft, for the notice shown to the user. */
+export interface ScopeChange {
+  removedFilters: string[]
+  removedValues: { fieldId: string; labels: string[] }[]
+}
+
 const isComplementaryEnabled = () => fieldsConfig.complementary === true
-const isScopeTabsEnabled = () => fieldsConfig.scope_tabs === true
 
 export const useSearchStore = defineStore('search', () => {
   const draftFilters = ref<BeaconQueryFilter[]>([])
@@ -79,21 +85,58 @@ export const useSearchStore = defineStore('search', () => {
     includeComplementary.value = value
   }
 
-  // Recover from an invalid `?tab=` query value by resetting both current and committed scope.
-  // This prevents later searches from reusing an unsupported scope.
-  const resetScope = () => {
-    datasetType.value = 'all'
-    committedDatasetType.value = 'all'
+  // Set both the current and the committed scope without touching filters. Used for the
+  // default scope and to recover from an invalid `?tab=` value, so later searches never
+  // reuse an unsupported scope.
+  const resetScope = (scope: DatasetType = 'all') => {
+    datasetType.value = scope
+    committedDatasetType.value = scope
   }
 
+  // Clear committed filters when changing scope so previous results disappear.
+  // The caller supplies allowed value keys (`concept_id ?? value`).
+  // Fields without an allowed-values entry keep all their values.
+  const selectScope = (
+    type: DatasetType,
+    fieldScopes?: Map<string, string[]>,
+    allowedValues: Map<string, Set<string>> = new Map(),
+  ): ScopeChange => {
+    const removedFilters = switchScope(type, fieldScopes)
+
+    const removedValues: ScopeChange['removedValues'] = []
+    for (const filter of draftFilters.value) {
+      const allowedKeys = allowedValues.get(filter.id)
+      if (!allowedKeys) continue
+
+      // The AI input and the URL store a single value as a plain string.
+      const values = Array.isArray(filter.value) ? filter.value : [filter.value]
+      const { keptValues, keptLabels, removedLabels } = splitByAvailability(
+        values,
+        filter.label,
+        allowedKeys,
+      )
+      if (removedLabels.length === 0) continue
+
+      removedValues.push({ fieldId: filter.id, labels: removedLabels })
+      const remainingValue = Array.isArray(filter.value) ? keptValues : (keptValues[0] ?? '')
+      setFilter(filter.id, remainingValue, keptLabels, filter.includeDescendantTerms)
+    }
+
+    committedFilters.value = []
+    committedIncludeComplementary.value = false
+    committedDatasetType.value = type
+    void router.replace({ query: { tab: type } })
+    return { removedFilters, removedValues }
+  }
+
+  // The selected scope stays: the user remains on the scope they chose.
   const clearFilters = () => {
     draftFilters.value = []
     committedFilters.value = []
-    datasetType.value = 'all'
-    committedDatasetType.value = 'all'
+    committedDatasetType.value = datasetType.value
     includeComplementary.value = false
     committedIncludeComplementary.value = false
-    router.replace({ query: {} })
+    void router.replace({ query: datasetType.value !== 'all' ? { tab: datasetType.value } : {} })
   }
 
   // Apply the current draft as the active search state and sync it to the URL.
@@ -112,7 +155,7 @@ export const useSearchStore = defineStore('search', () => {
     router.replace({
       query: {
         ...filterEntries,
-        ...(isScopeTabsEnabled() && datasetType.value !== 'all' ? { tab: datasetType.value } : {}),
+        ...(datasetType.value !== 'all' ? { tab: datasetType.value } : {}),
         ...(includeComplementary.value ? { complementary: 'true' } : {}),
       },
     })
@@ -156,6 +199,7 @@ export const useSearchStore = defineStore('search', () => {
     removeFilters,
     setDatasetType,
     switchScope,
+    selectScope,
     setIncludeComplementary,
     resetScope,
     clearFilters,

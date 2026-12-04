@@ -55,17 +55,18 @@ const TERMS: BeaconFilteringTerm[] = [
 
 const termById = (id: string) => TERMS.find((t) => t.id === id)!
 
-// Resolved groups matching the real groups.yaml structure.
+// Resolved groups matching the real groups.yaml structure: scope-only fields sit inside the
+// groups that the design shows, and the description group has no heading.
 const RESOLVED_GROUPS: ResolvedGroup[] = [
-  { id: 'description', label: 'Description', fields: [termById('dataset_description')] },
-  { id: 'subject', label: 'Subject & specimen', fields: [termById('anatomical_site')] },
-  { id: 'staining', label: 'Staining', fields: [termById('staining_target')] },
-  { id: 'clinical', label: 'Clinical', fields: [termById('diagnosis')] },
+  { id: 'description', label: '', fields: [termById('dataset_description')] },
   {
-    id: 'non_clinical',
-    label: 'Non-clinical',
-    fields: [termById('animal_species'), termById('finding')],
+    id: 'subject',
+    label: 'Biological being',
+    fields: [termById('anatomical_site'), termById('animal_species')],
   },
+  { id: 'staining', label: 'Staining', fields: [termById('staining_target')] },
+  { id: 'observation', label: 'Observation', fields: [termById('diagnosis')] },
+  { id: 'finding_details', label: 'Finding details', fields: [termById('finding')] },
 ]
 
 const SCOPES: BeaconFilteringScope[] = [
@@ -96,10 +97,9 @@ vi.mock('@/composables/query/useFilteringScopes', () => ({
 }))
 
 const mockFieldsConfig = vi.hoisted((): FieldsConfig => ({
-  header: [],
   hidden: [],
   hidden_description: [],
-  bordered: ['staining', 'clinical', 'non_clinical'],
+  bordered: ['staining'],
   hidden_scopes: [],
   complementary: true,
 }))
@@ -141,36 +141,74 @@ const groupLabels = (wrapper: Wrapper) =>
 const groupByLabel = (wrapper: Wrapper, label: string) => {
   const group = wrapper
     .findAll('.group')
-    .find((el) => el.find('.group-label').text().trim() === label)
+    .find(
+      (el) => el.find('.group-label').exists() && el.find('.group-label').text().trim() === label,
+    )
   if (!group) throw new Error(`no group rendered with label "${label}"`)
   return group
 }
 
-describe('SearchForm — shared field grid', () => {
+describe('SearchForm — fields of the selected scope', () => {
   beforeEach(() => {
     pinia = createPinia()
     setActivePinia(pinia)
+    useSearchStore().resetScope('clinical')
   })
 
-  it('renders only shared fields (present in every scope) above the tabs', () => {
+  it('shows shared and clinical-only fields for Clinical, and no non-clinical-only field', () => {
     const wrapper = mountForm()
     expect(sharedFieldIds(wrapper)).toEqual([
       'dataset_description',
       'anatomical_site',
       'staining_target',
+      'diagnosis',
     ])
   })
 
-  it('does not render scope-only fields in the shared grid', () => {
+  it('shows shared and non-clinical-only fields for Non-clinical, and no clinical-only field', async () => {
     const wrapper = mountForm()
-    const ids = sharedFieldIds(wrapper)
-    expect(ids).not.toContain('diagnosis')
-    expect(ids).not.toContain('finding')
+    useSearchStore().resetScope('non_clinical')
+    await wrapper.vm.$nextTick()
+    expect(sharedFieldIds(wrapper)).toEqual([
+      'dataset_description',
+      'anatomical_site',
+      'animal_species',
+      'staining_target',
+      'finding',
+    ])
   })
 
-  it('groups shared fields under their group labels', () => {
+  it('renders each field once', async () => {
     const wrapper = mountForm()
-    expect(groupLabels(wrapper)).toEqual(['Description', 'Subject & specimen', 'Staining'])
+    for (const scope of ['clinical', 'non_clinical'] as const) {
+      useSearchStore().resetScope(scope)
+      await wrapper.vm.$nextTick()
+      const ids = sharedFieldIds(wrapper)
+      expect(new Set(ids).size).toBe(ids.length)
+    }
+  })
+
+  it('puts a scope-only field inside the group of its topic', () => {
+    const wrapper = mountForm()
+    const observation = groupByLabel(wrapper, 'Observation')
+    expect(observation.find('[data-field="diagnosis"]').exists()).toBe(true)
+  })
+
+  it('renders a group with an empty label without a heading', () => {
+    const wrapper = mountForm()
+    expect(groupLabels(wrapper)).toEqual(['Biological being', 'Staining', 'Observation'])
+    expect(wrapper.findAll('.group')).toHaveLength(4)
+    expect(wrapper.findAll('.group')[0]!.find('h3').exists()).toBe(false)
+  })
+
+  it('does not render a group that has no field in the selected scope', async () => {
+    const wrapper = mountForm()
+    expect(groupLabels(wrapper)).not.toContain('Finding details')
+
+    useSearchStore().resetScope('non_clinical')
+    await wrapper.vm.$nextTick()
+    expect(groupLabels(wrapper)).toContain('Finding details')
+    expect(groupLabels(wrapper)).not.toContain('Observation')
   })
 
   it('borders a group listed in fieldsConfig.bordered', () => {
@@ -180,7 +218,81 @@ describe('SearchForm — shared field grid', () => {
 
   it('does not border a group not listed in fieldsConfig.bordered', () => {
     const wrapper = mountForm()
-    expect(groupByLabel(wrapper, 'Description').classes()).not.toContain('group--border')
+    expect(groupByLabel(wrapper, 'Observation').classes()).not.toContain('group--border')
+  })
+})
+
+describe('SearchForm — Search button', () => {
+  beforeEach(() => {
+    pinia = createPinia()
+    setActivePinia(pinia)
+  })
+
+  it.each(['clinical', 'non_clinical'] as const)('is labelled Search for %s', async (scope) => {
+    useSearchStore().resetScope(scope)
+    const wrapper = mountForm()
+    expect(wrapper.find('.btn-search').text()).toBe('Search')
+  })
+
+  it('commits the search when clicked', async () => {
+    const store = useSearchStore()
+    store.resetScope('clinical')
+    store.setFilter('sex', 'Female')
+    const wrapper = mountForm()
+    await wrapper.find('.btn-search').trigger('click')
+    expect(store.committedFilters).toHaveLength(1)
+  })
+})
+
+describe('SearchForm — scope frame', () => {
+  beforeEach(() => {
+    pinia = createPinia()
+    setActivePinia(pinia)
+    useSearchStore().resetScope('clinical')
+  })
+
+  it('is the tabpanel of the selected tab and shows its heading and description', () => {
+    const wrapper = mountForm()
+    const frame = wrapper.find('#scope-panel')
+    expect(frame.attributes('role')).toBe('tabpanel')
+    expect(frame.attributes('aria-labelledby')).toBe('scope-tab-clinical')
+    expect(frame.attributes('data-scope')).toBe('clinical')
+    expect(frame.find('.frame-heading').text()).toBe('Clinical search')
+    expect(frame.find('.frame-description').text()).toBe('Search clinical images only.')
+  })
+
+  it('follows the selected scope', async () => {
+    const wrapper = mountForm()
+    useSearchStore().resetScope('non_clinical')
+    await wrapper.vm.$nextTick()
+    const frame = wrapper.find('#scope-panel')
+    expect(frame.attributes('aria-labelledby')).toBe('scope-tab-non_clinical')
+    expect(frame.find('.frame-heading').text()).toBe('Non-clinical search')
+  })
+
+  it('is a neutral frame without tabpanel role or heading when one scope is visible', () => {
+    mockFieldsConfig.hidden_scopes = ['non_clinical']
+    const wrapper = mountForm()
+    const frame = wrapper.find('#scope-panel')
+    expect(frame.attributes('role')).toBeUndefined()
+    expect(frame.attributes('aria-labelledby')).toBeUndefined()
+    expect(frame.attributes('data-scope')).toBeUndefined()
+    expect(frame.find('.frame-heading').exists()).toBe(false)
+    mockFieldsConfig.hidden_scopes = []
+  })
+
+  it('renders the scope-selector slot between the hint and the frame', () => {
+    const wrapper = mount(SearchForm, {
+      global: {
+        plugins: [pinia],
+        directives: { control: {} },
+        stubs: { DynamicField: DynamicFieldStub },
+      },
+      slots: { 'scope-selector': '<div class="selector-slot" />' },
+    })
+    const html = wrapper.html()
+    expect(html.indexOf('filter-hint')).toBeLessThan(html.indexOf('selector-slot'))
+    expect(html.indexOf('selector-slot')).toBeLessThan(html.indexOf('scope-panel'))
   })
 })
 

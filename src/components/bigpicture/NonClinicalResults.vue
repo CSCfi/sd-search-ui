@@ -6,15 +6,17 @@ import { useSearchStore } from '@/stores/searchStore'
 import { useDatasetOnDemand } from '@/composables/query/useDatasetOnDemand'
 import { useNonClinicalSearch } from '@/composables/query/useNonClinicalSearch'
 import { useFilteringScopes } from '@/composables/query/useFilteringScopes'
-import { useActiveScope } from '@/composables/ui/useActiveScope'
 import LoadingSpinner from '@/components/ui/LoadingSpinner.vue'
+import ScopeResultsHeading from '@/components/bigpicture/ScopeResultsHeading.vue'
+import { useContentConfig } from '@/composables/ui/useContentConfig'
 import ErrorBanner from '@/components/ui/ErrorBanner.vue'
 
-const { hasCommittedFilters } = storeToRefs(useSearchStore())
-const { committedScope } = useActiveScope()
+const { hasCommittedFilters, committedDatasetType } = storeToRefs(useSearchStore())
 const { data, isLoading, isError } = useNonClinicalSearch()
 const { data: filteringScopes } = useFilteringScopes()
 const { dodStatus, dodError, isDodBusy, applyForNonClinicalImages } = useDatasetOnDemand()
+
+const emptyResultsText = useContentConfig().search.scopeStatus.non_clinical.emptyResults
 
 const nonClinicalLabel = computed(
   () => filteringScopes.value?.find((scope) => scope.id === 'non_clinical')?.label + ' results',
@@ -23,15 +25,7 @@ const nonClinicalLabel = computed(
 const errorDismissed = ref(false)
 const dodErrorDismissed = ref(false)
 
-const isActiveTab = computed(
-  () => committedScope.value === 'all' || committedScope.value === 'non_clinical',
-)
-
-// On the 'all' tab, ResultsTable already renders the shared "no filters" prompt —
-// only render it here when non_clinical is the sole active scope, to avoid a duplicate.
-const showNoFiltersPrompt = computed(
-  () => !hasCommittedFilters.value && committedScope.value === 'non_clinical',
-)
+const isActiveTab = computed(() => committedDatasetType.value === 'non_clinical')
 
 const imageCount = computed(() => data.value?.responseSummary.numTotalResults ?? 0)
 
@@ -45,13 +39,15 @@ function onApplyClick() {
 
 <template>
   <template v-if="isActiveTab">
-    <h2 v-if="hasCommittedFilters" class="scope-heading scope-heading--non-clinical">
-      {{ nonClinicalLabel }}
-    </h2>
+    <ScopeResultsHeading
+      v-if="hasCommittedFilters"
+      scope="non_clinical"
+      :label="nonClinicalLabel"
+    />
 
-    <div v-if="showNoFiltersPrompt" class="no-filters-state" aria-live="polite">
+    <div v-if="!hasCommittedFilters" class="no-filters-state" aria-live="polite">
       <Search :size="40" class="no-filters-icon" aria-hidden="true" />
-      <h2 class="no-filters-heading">Start by selecting filters</h2>
+      <h2 class="no-filters-heading">{{ emptyResultsText }}</h2>
       <p class="no-filters-subtext">
         Select one or more filters above and click Search to find datasets.
       </p>
@@ -121,33 +117,6 @@ function onApplyClick() {
 </template>
 
 <style scoped lang="scss">
-.scope-heading {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 1.5rem 0 0.5rem 1.5rem;
-  font-weight: var(--font-weight-heading);
-  font-size: 1.0625rem;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-
-  &::before {
-    display: inline-block;
-    border-radius: 0.125rem;
-    width: 0.25rem;
-    height: 1.125rem;
-    content: '';
-  }
-}
-
-.scope-heading--non-clinical {
-  color: rgb(var(--color-scope-non-clinical-rgb));
-
-  &::before {
-    background: rgb(var(--color-scope-non-clinical-rgb));
-  }
-}
-
 .no-filters-state {
   display: flex;
   flex-direction: column;

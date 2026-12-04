@@ -33,13 +33,13 @@ The dev server proxies `/api`, `/login`, `/logout`, `/callback`, and `/refresh` 
 
 ## Environment Variables
 
-| Variable | Required | Description |
-|---|---:|---|
-| `VITE_SERVICE` | yes | Service identity — selects router, views, config, and theme at build time. Default: `bigpicture` |
-| `VITE_AUTH_BYPASS` | no | `"true"` bypasses the route auth guard for local development |
-| `VITE_REMS_URL` | yes | REMS base URL — set per environment (test/prod). Used to build access request links |
-| `BACKEND_URL` | runtime | nginx proxy target for `/api/`, `/login`, `/callback`, `/logout`, `/refresh` — see [Runtime container environment](#runtime-container-environment) |
-| `DOD_URL` | runtime, optional | Dataset-on-Demand (DoD) service base that nginx proxies `/dod` to. Only for services with the DoD flow — see [Runtime container environment](#runtime-container-environment) |
+| Variable           |          Required | Description                                                                                                                                                                  |
+| ------------------ | ----------------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_SERVICE`     |               yes | Service identity — selects router, views, config, and theme at build time. Default: `bigpicture`                                                                             |
+| `VITE_AUTH_BYPASS` |                no | `"true"` bypasses the route auth guard for local development                                                                                                                 |
+| `VITE_REMS_URL`    |               yes | REMS base URL — set per environment (test/prod). Used to build access request links                                                                                          |
+| `BACKEND_URL`      |           runtime | nginx proxy target for `/api/`, `/login`, `/callback`, `/logout`, `/refresh` — see [Runtime container environment](#runtime-container-environment)                           |
+| `DOD_URL`          | runtime, optional | Dataset-on-Demand (DoD) service base that nginx proxies `/dod` to. Only for services with the DoD flow — see [Runtime container environment](#runtime-container-environment) |
 
 ## Project Structure
 
@@ -64,10 +64,10 @@ src/
         DescriptionModal.vue # Modal for expanded dataset descriptions
         HelpSidebar.vue     # Help sidebar (content via useContentConfig)
         ResultsBanner.vue   # Banner shown above search results
-        SearchForm.vue      # Shared search form — scope tabs (when `scope_tabs`) + filter grid
+        SearchForm.vue      # Shared search form — scope frame + filter groups
         <service>/          # Service-specific components (e.g. bigpicture/ResultsTable.vue)
         dynamic/            # Schema-driven field components (DynamicField + one per FilteringTerm.type)
-        filters/            # Scope tabs or exclusive-scope panels, observation type selector, scope badge
+        filters/            # Scope selector (tabs), scope status slot, observation type selector
         ui/                 # Generic shared components (Badge, ErrorBanner, LoadingSpinner, etc.)
     composables/
         query/          # TanStack Query composables (search, field values, suggestions, status, groups)
@@ -126,20 +126,18 @@ Shared components (`components/dynamic/`, `components/filters/`, `components/ui/
 
 Controls which fields and groups are visible in the search form. Bundled at build time — restart `pnpm dev` or rebuild after changes.
 
-| Field | Type | Notes |
-|---|---|---|
-| `header` | `string[]` | Field ids rendered in the header slot above the filter tabs (e.g. `observation_type`) |
-| `hidden` | `string[]` | Field ids to hide entirely. Groups with all fields hidden are hidden automatically |
-| `hidden_description` | `string[]` | Field ids whose info tooltip is suppressed. Field still shows — only the (i) icon is hidden |
-| `hidden_scopes` | `string[]` | Scope ids to hide entirely. The scope's tab and all its fields are removed from the UI. When only one scope remains visible, the "All data" tab is also hidden and searches are automatically scoped. When all scopes are hidden, the entire tab group (including the observation type selector) is hidden |
-| `show_concept_id` | `string[]` | Field ids for which the ontology concept ID is shown in parentheses next to the term label in the dropdown. Only applies when a non-null `concept_id` is returned by the backend |
-| `bordered` | `string[]` | Group and scope ids to render with a bordered box |
-| `ai_search` | `boolean` | Enables the natural-language search input when `true`. The backend must also have `FEATURE_AI` enabled; otherwise `/api/ai/filters` returns 404 |
-| `scope_tabs` | `boolean` | `true` shows the scope tabs (All data / Clinical / Non-clinical) and the user picks the scope. `false` or omitted: the scope follows from the chosen filters, and the other scope's filters are locked. The `?tab=` URL param is read and written only when `true` |
+| Field                | Type       | Notes                                                                                                                                                                                             |
+| -------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hidden`             | `string[]` | Field ids to hide entirely. Groups with all fields hidden are hidden automatically                                                                                                                |
+| `hidden_description` | `string[]` | Field ids whose info tooltip is suppressed. Field still shows — only the (i) icon is hidden                                                                                                       |
+| `hidden_scopes`      | `string[]` | Scope ids to hide entirely. The scope's tab and its scope-only fields are removed from the UI. When only one scope remains visible, no tabs are shown and searches are automatically scoped to it |
+| `show_concept_id`    | `string[]` | Field ids for which the ontology concept ID is shown in parentheses next to the term label in the dropdown. Only applies when a non-null `concept_id` is returned by the backend                  |
+| `bordered`           | `string[]` | Group ids (from `groups.yaml`) to render with a bordered box                                                                                                                                      |
+| `ai_search`          | `boolean`  | Enables the natural-language search input when `true`. The backend must also have `FEATURE_AI` enabled; otherwise `/api/ai/filters` returns 404                                                   |
 
 ### `config/groups.yaml` (and optional `config/<service>/groups.yaml`)
 
-Defines which filter fields belong to which UI groups, in what order they render, and which groups are subgroups of another.
+Defines which filter fields belong to which UI groups and in what order they render. One set of groups serves both scopes: the form renders only the fields of the selected scope, so a group can list fields of both scopes.
 
 `config/groups.yaml` is the shared default used by all services. A service that needs a different structure creates `config/<service>/groups.yaml` — the build resolver picks it up automatically with no code change required.
 
@@ -147,15 +145,13 @@ A field absent from `groups.yaml` is silently dropped from the UI. Keep it in sy
 
 ```yaml
 - id: <group-id>
-  label: "Group label"
-  parent: <parent-group-id>   # optional — omit for root groups
+  label: 'Group label' # empty string renders the group without a heading
   fields:
-    - field_id_1              # field ids in render order
+    - field_id_1 # field ids in render order
     - field_id_2
 ```
 
-- Groups without `parent` render as flat sections in their scope panel.
-- Groups with `parent` render as labelled subgroups inside the parent group.
+- A group with no field in the selected scope is not rendered.
 - Group order in the file is the render order; field order within each group is also yaml-defined.
 
 Group resolution at runtime is handled by the `useResolvedGroups` composable (`composables/query/useResolvedGroups.ts`), which merges `groups.yaml` with the backend's `/filtering_terms` response.
@@ -226,10 +222,10 @@ The app is served at `http://localhost:8081`.
 
 ### Runtime container environment
 
-| Variable | Required | Description |
-|---|---:|---|
-| `BACKEND_URL` | yes | Base URL the nginx proxy forwards `/api/`, `/login`, `/callback`, `/logout`, `/refresh` to. Must be `http(s)://host[:port]` — no path, no trailing slash |
-| `DOD_URL` | no | Dataset-on-Demand service base, without the method name, e.g. `https://dod-testing.bp.nbis.se/dataset_on_demand.DatasetOnDemandService`. `http(s)://host[:port][/path]` — no trailing slash, query or fragment |
+| Variable      | Required | Description                                                                                                                                                                                                    |
+| ------------- | -------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BACKEND_URL` |      yes | Base URL the nginx proxy forwards `/api/`, `/login`, `/callback`, `/logout`, `/refresh` to. Must be `http(s)://host[:port]` — no path, no trailing slash                                                       |
+| `DOD_URL`     |       no | Dataset-on-Demand service base, without the method name, e.g. `https://dod-testing.bp.nbis.se/dataset_on_demand.DatasetOnDemandService`. `http(s)://host[:port][/path]` — no trailing slash, query or fragment |
 
 If `BACKEND_URL` is missing, or `BACKEND_URL` / a set `DOD_URL` is not in that format, the container fails fast at startup (`docker/docker-entrypoint-validate.sh`) rather than starting with a broken config.
 

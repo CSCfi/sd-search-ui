@@ -5,28 +5,32 @@ import { ChevronDown, Key, Search } from '@lucide/vue'
 import { useSearchStore } from '@/stores/searchStore'
 import { useClinicalSearch } from '@/composables/query/useClinicalSearch'
 import { useFilteringScopes } from '@/composables/query/useFilteringScopes'
-import { useActiveScope } from '@/composables/ui/useActiveScope'
 import { pluralize } from '@/utils/pluralize'
 import { buildRemsUrl } from '@/utils/rems'
 import { complementaryContentLabels } from '@/utils/complementaryContent'
 import type { BigPictureDatasetResult, RelatedDataset } from '@/types/bigpicture'
 import LoadingSpinner from '@/components/ui/LoadingSpinner.vue'
+import ScopeResultsHeading from '@/components/bigpicture/ScopeResultsHeading.vue'
+import { useContentConfig } from '@/composables/ui/useContentConfig'
 import ErrorBanner from '@/components/ui/ErrorBanner.vue'
 import DescriptionModal from '@/components/DescriptionModal.vue'
 
-const { hasCommittedFilters, committedFilters, committedIncludeComplementary } =
-  storeToRefs(useSearchStore())
-const { committedScope } = useActiveScope()
+const {
+  hasCommittedFilters,
+  committedFilters,
+  committedIncludeComplementary,
+  committedDatasetType,
+} = storeToRefs(useSearchStore())
 const { data, isLoading, isError } = useClinicalSearch()
 const { data: filteringScopes } = useFilteringScopes()
+
+const emptyResultsText = useContentConfig().search.scopeStatus.clinical.emptyResults
 
 const clinicalLabel = computed(
   () => filteringScopes.value?.find((scope) => scope.id === 'clinical')?.label + ' results',
 )
 
-const isActiveTab = computed(
-  () => committedScope.value === 'all' || committedScope.value === 'clinical',
-)
+const isActiveTab = computed(() => committedDatasetType.value === 'clinical')
 
 const clinicalCount = computed(() => data.value?.responseSummary.numTotalResults)
 
@@ -172,14 +176,13 @@ async function onModalClose(open: boolean) {
 
 <template>
   <template v-if="isActiveTab">
-    <h2 v-if="hasCommittedFilters" class="scope-heading scope-heading--clinical">
-      {{ clinicalLabel }}
+    <ScopeResultsHeading v-if="hasCommittedFilters" scope="clinical" :label="clinicalLabel">
       <span v-if="countHeading" class="scope-heading-count">{{ countHeading }}</span>
-    </h2>
+    </ScopeResultsHeading>
 
     <div v-if="!hasCommittedFilters" class="no-filters-state" aria-live="polite">
       <Search :size="40" class="no-filters-icon" aria-hidden="true" />
-      <h2 class="no-filters-heading">Start by selecting filters</h2>
+      <h2 class="no-filters-heading">{{ emptyResultsText }}</h2>
       <p class="no-filters-subtext">
         Select one or more filters above and click Search to find datasets.
       </p>
@@ -414,33 +417,6 @@ async function onModalClose(open: boolean) {
 </template>
 
 <style scoped lang="scss">
-.scope-heading {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 1.5rem 0 0.5rem 1.5rem;
-  font-weight: var(--font-weight-heading);
-  font-size: 1.0625rem;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-
-  &::before {
-    display: inline-block;
-    border-radius: 0.125rem;
-    width: 0.25rem;
-    height: 1.125rem;
-    content: '';
-  }
-}
-
-.scope-heading--clinical {
-  color: rgb(var(--color-scope-clinical-rgb));
-
-  &::before {
-    background: rgb(var(--color-scope-clinical-rgb));
-  }
-}
-
 .scope-heading-count {
   color: var(--color-text-secondary);
   font-weight: var(--font-weight-body);

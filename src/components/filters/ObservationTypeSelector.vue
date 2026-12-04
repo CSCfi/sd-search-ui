@@ -7,6 +7,8 @@ import FieldInfoTooltip from '@/components/ui/FieldInfoTooltip.vue'
 const props = defineProps<{
   field: BeaconFilteringTerm
   selected: string | null
+  /** Helper line that names the filter the switch applies to. Hidden when omitted. */
+  hint?: string
 }>()
 
 const emit = defineEmits<{ change: [qualifierId: string, value: string] }>()
@@ -43,7 +45,7 @@ function toggle(checked: boolean) {
         <span class="side-label" :class="{ 'side-label--dim': !isDistinct }">Distinct only</span>
       </div>
     </div>
-    <p class="qualifier-hint">Applies to diagnosis and finding filters.</p>
+    <p v-if="hint" class="qualifier-hint">{{ hint }}</p>
   </div>
 </template>
 

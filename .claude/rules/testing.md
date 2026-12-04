@@ -33,7 +33,7 @@ Best for:
 - Dynamic field rendering — does `type: "ontology"` render OntologyPicker?
 - OntologyPicker internal state (selection, tag removal, suggestion triggering)
 - RangePicker validation (from > to, missing unit)
-- ScopeSection exclusive-scope layout (status line, panel lock) and, with `scope_tabs: true`, tab rendering; observation type selector behavior
+- ScopeSelector tab semantics (roving tabindex, manual activation, busy state), default-scope watcher, and ScopeStatus (pending delay, removal notice, failure alert); SearchForm rendering of the fields of the selected scope; observation type selector behavior
 - NonClinicalResults display states (loading, error, empty, count)
 
 ### E2E tests (Playwright — future)
@@ -61,7 +61,8 @@ E2E is not in scope for the initial build. Add once the core search flow is stab
 | searchStore scope logic | Unit | 🔴 Critical | Draft/committed separation must be correct |
 | RangePicker ISO 8601 output | Unit | 🔴 Critical | Easy to get wrong, hard to notice |
 | OntologyPicker multiselect | Component | 🟡 High | Complex internal state |
-| SearchForm scope tabs + observation type selector | Component | 🟡 High | Schema-driven rendering |
+| ScopeSelector + SearchForm fields per scope + observation type selector | Component | 🟡 High | Schema-driven rendering, one scope at a time |
+| `selectScope` and `useScopeChange` value check | Unit | 🔴 Critical | Wrong removal silently changes the search |
 | NonClinicalResults display states | Component | 🟡 High | Count-only response, no resultSet |
 | Full search flow | E2E | 🟡 High | Core user journey |
 | Results rendering | Component | 🟢 Normal | Regression protection |
@@ -99,7 +100,7 @@ The query sent to `POST /query` must follow these rules:
 - Setting a field to empty must remove it from the filters array entirely
 - Updating an existing field must replace, not append
 - `removeFilters(ids)` removes from draft only — `committedFilters` must stay unchanged
-- `clearFilters()` resets both draft and committed, including scope
+- `clearFilters()` resets filters, results and the complementary toggle, and keeps the selected scope
 
 Test the store directly without mounting any UI.
 
@@ -191,25 +192,27 @@ Run before every PR that touches the search form or results view.
 - [ ] Adding Sex=Male to Sex field broadens results (OR within same field)
 - [ ] Removing a filter updates results correctly
 
-### Scope (`scope_tabs: false`, default)
-- [ ] No tab strip. Status line reads "Search both clinical and non-clinical images." with no scope-only filter
-- [ ] Choosing Diagnosis: status line says clinical only, non-clinical panel is dimmed, cannot be focused, and shows a message naming Diagnosis
-- [ ] Choosing Finding or Biological species: clinical panel locks the same way
-- [ ] Removing the causing filter unlocks the panel and restores the "both" status line
-- [ ] Only the clinical results section shows for a clinical scope, only the image count for non-clinical, both for shared filters only
-- [ ] Screen reader (VoiceOver / NVDA) reads the status line change and the lock message
-- [ ] `?tab=` in the URL is ignored and never written
-
-### Tabs and scope (`scope_tabs: true`)
-- [ ] All data tab shows both clinical and non-clinical results
-- [ ] Clinical tab shows only clinical results
-- [ ] Non-clinical tab shows only the image count, no dataset details
-- [ ] Switching tabs clears filters that belong to the other scope
-- [ ] Invalid `?tab=` URL value is reset silently
+### Scope tabs
+- [ ] Page loads with Clinical selected. The tabs are Clinical and Non-clinical, with no "All data" tab
+- [ ] The frame under the tabs shows the heading and description of the selected scope, and the tab and frame share its color
+- [ ] Clinical shows Diagnosis and no Finding, Severity, Chronicity, Distribution, Result category, Biological species, Strain or Control / Treated
+- [ ] Non-clinical shows the reverse. Shared fields appear in both
+- [ ] Arrow keys move focus between tabs without switching. Enter or Space switches, and focus stays on the tab
+- [ ] Switching removes filters of the other scope and selected values that the new scope does not offer, and a notice names exactly what was removed
+- [ ] A long notice collapses to counts with Show details. Dismiss hides it and focus returns to the selected tab
+- [ ] Switching clears the results area and shows "Start by selecting filters to search … images." Shared filters stay in the form, and Search runs them on the new scope
+- [ ] A slow lookup shows the pending message after about 200 ms, the tabs ignore clicks meanwhile, and a failed lookup shows an alert and keeps the previous scope
+- [ ] Clinical results show the dataset list. Non-clinical results show only the image count
+- [ ] "Clear search" keeps the selected scope
+- [ ] `?tab=` is written for the selected scope. An invalid value falls back to the default. An old link without `tab` opens in the scope of its scope-only filter, otherwise in Clinical
+- [ ] With only one scope visible (`hidden_scopes`): no tabs and no scope heading, neutral frame, search targets that scope
+- [ ] Screen reader (VoiceOver / NVDA) reads the tab state, the description after a change, the removal notice and the failure alert, each once
+- [ ] AI input that switches scope: tab and frame follow, the AI note lists removed values, and no second notice appears in the frame. AI Apply is disabled while a scope change is pending
 
 ### Observation type
 - [ ] Selecting Distinct / Summary updates results
-- [ ] Selecting All removes the observation_type filter
+- [ ] Switching back to Summary removes the observation_type filter
+- [ ] The helper under the switch names Diagnosis in Clinical and Finding in Non-clinical
 
 ### Edge cases
 - [ ] Search with no filters shows a prompt to select at least one filter — does not submit
@@ -222,7 +225,7 @@ Run before every PR that touches the search form or results view.
 - [ ] Dataset title, description, and match counts are displayed
 - [ ] Non-clinical panel shows total matching image count
 - [ ] "Apply for access" opens REMS in a new tab with correct URL
-- [ ] "Clear search" resets all fields, tabs, and removes results
+- [ ] "Clear search" resets all fields and removes results, and keeps the selected scope
 
 ### Auth
 - [ ] Unauthenticated user is redirected to login

@@ -92,10 +92,20 @@ describe('ResultsTable — complementary datasets', () => {
   function commitSearch(includeComplementary = true) {
     const store = useSearchStore()
     store.setFilter('sex', 'Female')
+    store.setDatasetType('clinical')
     store.setIncludeComplementary(includeComplementary)
     store.commit()
     return store
   }
+
+  it('names the scope in the prompt before a search', () => {
+    useSearchStore().setDatasetType('clinical')
+    useSearchStore().commit()
+    const wrapper = mountComponent()
+    expect(wrapper.find('.no-filters-heading').text()).toBe(
+      'Start by selecting filters to search clinical images.',
+    )
+  })
 
   it('toggle OFF: hides complementary rows from results', async () => {
     postQuery.mockResolvedValue(mockResponse([primaryResult('ds-1')]))

@@ -24,7 +24,7 @@ All colors are CSS custom properties defined in `src/assets/styles/_variables.sc
 | `--color-stats-label` | `#8a86ab` | Deployment status strip — label text |
 | `--color-stats-value` | `#4a4570` | Deployment status strip — value text |
 
-### Scope accent colors
+### Scope accent colors and the scope frame
 
 Scope colors are defined as RGB channel triples so alpha variants can be derived without extra variables:
 
@@ -36,6 +36,8 @@ Scope colors are defined as RGB channel triples so alpha variants can be derived
 | `--color-scope-non-clinical-light-rgb` | `249 168 102` — text-safe tint for dark blue panel |
 
 Usage: `rgb(var(--color-scope-clinical-rgb) / 0.15)` for translucent fills.
+
+The scope tabs and the frame below them are one shape in the scope color. The selected tab is filled with the scope color, has dark blue text and a check icon, and is 4 px taller than the others. The frame has a 4 px top bar and a 10 percent tint of the same color (`data-scope` on the frame sets `--scope-rgb`). Without tabs (one visible scope) the frame is neutral. The results heading uses the scope color for its icon and title. On white, `--color-scope-clinical-rgb` has a contrast of about 3.3:1 and `--color-scope-non-clinical-rgb` about 3:1, so the heading text is below the 4.5:1 target for normal text.
 
 ## Typography
 
@@ -83,6 +85,9 @@ Library: `@lucide/vue`. Import icons individually — tree-shakeable.
 | `Loader` | Loading spinner |
 | `Info` | Field info tooltip trigger |
 | `Link` | Copy filter URL button |
+| `Stethoscope` / `FlaskConical` | Clinical / Non-clinical scope, on the scope tabs and the results heading |
+| `Check` | Selected scope tab, hidden below the tablet breakpoint |
+| `CircleAlert` | Scope change failure message |
 
 ## CSC UI — Setup
 

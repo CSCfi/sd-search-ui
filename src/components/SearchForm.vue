@@ -2,7 +2,9 @@
 import { computed, ref } from 'vue'
 import { Link, Loader, RotateCcw, Search } from '@lucide/vue'
 import DynamicField from '@/components/dynamic/DynamicField.vue'
+import ObservationTypeSelector from '@/components/filters/ObservationTypeSelector.vue'
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
+import { SCOPE_PANEL_ID, scopeTabId } from '@/utils/scopeTabIds'
 import { useFilteringTerms } from '@/composables/query/useFilteringTerms'
 import { useSearchStore } from '@/stores/searchStore'
 import { useResolvedGroups } from '@/composables/query/useResolvedGroups'
@@ -13,6 +15,8 @@ import { useContentConfig } from '@/composables/ui/useContentConfig'
 import type { BeaconFilteringTerm } from '@/types/beacon'
 
 const { search } = useContentConfig()
+
+const OBSERVATION_TYPE_FIELD_ID = 'observation_type'
 
 const {
   data: filteringTerms,
@@ -30,33 +34,42 @@ const store = useSearchStore()
 
 const copied = ref(false)
 
-// All scope ids from the API, regardless of hidden_scopes. Used to determine whether a
-// field is truly shared (present in every backend scope), so that hiding a scope does not
-// accidentally promote scope-specific fields into the shared grid above the tabs.
-const allScopeIds = computed(() => (filteringScopes.value ?? []).map((s) => s.id))
+// Tabs exist only when more than one scope is visible. Without them the frame is neutral and
+// is not a tabpanel, because a tabpanel without a tab pointing at it is invalid ARIA.
+const hasScopeTabs = computed(
+  () =>
+    (filteringScopes.value ?? []).filter((scope) => !fieldsConfig.hidden_scopes.includes(scope.id))
+      .length > 1,
+)
 
-// A field is shared only if it exists in every scope, so it belongs above the tabs.
-// Uses allScopeIds (unfiltered) so hidden scopes don't affect the shared/scoped split.
-// This relies on the loading guard below: when the scope list is empty, `every()` would
-// otherwise treat every field as shared.
-const isShared = (field: BeaconFilteringTerm) =>
-  allScopeIds.value.every((id) => field.scopes.includes(id))
+const scopeText = computed(() => {
+  const scopeId = store.datasetType
+  return scopeId === 'clinical' || scopeId === 'non_clinical' ? search.scopeStatus[scopeId] : null
+})
 
-const groupedFields = computed(() => groups.value)
+// 'all' is never selected by the user. It is only the value before the default scope is set,
+// and shows every field for that moment.
+const isInSelectedScope = (field: BeaconFilteringTerm) =>
+  store.datasetType === 'all' || field.scopes.includes(store.datasetType)
 
-// Header fields are excluded from the grid — they render above the tabs via ObservationTypeSelector.
-const isHeaderField = (field: BeaconFilteringTerm) => fieldsConfig.header.includes(field.id)
-
-const sharedGroups = computed(() =>
-  groupedFields.value
-    .map((group) => ({
-      ...group,
-      fields: group.fields.filter((f) => isShared(f) && !isHeaderField(f)),
-    }))
+// Groups with the fields of the selected scope. A group left with no field is not shown.
+const visibleGroups = computed(() =>
+  groups.value
+    .map((group) => ({ ...group, fields: group.fields.filter(isInSelectedScope) }))
     .filter((group) => group.fields.length > 0),
 )
 
-// Shared group borders come from fieldsConfig.bordered
+const selectedObservationType = computed<string | null>(() => {
+  const filter = store.draftFilters.find((filter) => filter.id === OBSERVATION_TYPE_FIELD_ID)
+  return filter && typeof filter.value === 'string' ? filter.value : null
+})
+
+function onObservationTypeChange(fieldId: string, value: string) {
+  if (value === 'all') store.removeFilters([fieldId])
+  else store.setFilter(fieldId, value)
+}
+
+// Group borders come from fieldsConfig.bordered
 const groupClass = (group: ResolvedGroup) => ({
   'group--border': fieldsConfig.bordered.includes(group.id),
 })
@@ -65,7 +78,7 @@ async function copySearch() {
   const params = new URLSearchParams(
     store.draftFilters.map((f) => [f.id, Array.isArray(f.value) ? f.value.join(',') : f.value]),
   )
-  if (fieldsConfig.scope_tabs === true && store.datasetType !== 'all') {
+  if (store.datasetType !== 'all') {
     params.set('tab', store.datasetType)
   }
   if (store.includeComplementary) params.set('complementary', 'true')
@@ -101,19 +114,45 @@ async function copySearch() {
       <slot name="ai-input" />
       <!-- eslint-disable-next-line vue/no-v-html -->
       <p class="filter-hint" v-html="search.filterHintHtml" />
-      <div v-for="group in sharedGroups" :key="group.id" class="group" :class="groupClass(group)">
-        <h2 class="group-label">{{ group.label }}</h2>
-        <div class="fields-grid">
-          <DynamicField
-            v-for="field in group.fields"
-            :key="field.id"
-            :field="field"
-            :class="{ 'col-span-3': field.type === 'text' }"
-          />
+      <slot name="scope-selector" />
+      <div
+        :id="SCOPE_PANEL_ID"
+        class="scope-frame"
+        :data-scope="hasScopeTabs ? store.datasetType : undefined"
+        :role="hasScopeTabs ? 'tabpanel' : undefined"
+        :aria-labelledby="hasScopeTabs ? scopeTabId(store.datasetType) : undefined"
+      >
+        <template v-if="hasScopeTabs && scopeText">
+          <h2 class="frame-heading">{{ scopeText.heading }}</h2>
+          <p class="frame-description">{{ scopeText.description }}</p>
+        </template>
+        <slot name="scope-status" />
+        <div
+          v-for="group in visibleGroups"
+          :key="group.id"
+          class="group"
+          :class="groupClass(group)"
+        >
+          <h3 v-if="group.label" class="group-label">{{ group.label }}</h3>
+          <div class="fields-grid">
+            <template v-for="field in group.fields" :key="field.id">
+              <ObservationTypeSelector
+                v-if="field.id === OBSERVATION_TYPE_FIELD_ID"
+                class="col-span-3"
+                :field="field"
+                :selected="selectedObservationType"
+                :hint="scopeText?.observationHint"
+                @change="onObservationTypeChange"
+              />
+              <DynamicField
+                v-else
+                :field="field"
+                :class="{ 'col-span-3': field.type === 'text' }"
+              />
+            </template>
+          </div>
         </div>
       </div>
-
-      <slot name="scope-section" />
 
       <div v-if="fieldsConfig.complementary === true" class="complementary-card">
         <ToggleSwitch
@@ -195,6 +234,41 @@ async function copySearch() {
   }
 }
 
+.scope-frame {
+  --scope-rgb: 255 255 255;
+
+  &[data-scope='clinical'] {
+    --scope-rgb: var(--color-scope-clinical-rgb);
+  }
+
+  &[data-scope='non_clinical'] {
+    --scope-rgb: var(--color-scope-non-clinical-rgb);
+  }
+
+  // Only a frame that belongs to a tab is colored. Without tabs the frame stays neutral.
+  &[data-scope] {
+    transition:
+      background-color 0.15s,
+      border-color 0.15s;
+    border-top: 4px solid rgb(var(--scope-rgb));
+    border-radius: 0 0 10px 10px;
+    background-color: rgb(var(--scope-rgb) / 0.1);
+    padding: 1.5rem 1.5rem 2rem;
+  }
+}
+
+.frame-heading {
+  margin: 0;
+  color: var(--color-white);
+  font-size: 1.25rem;
+}
+
+.frame-description {
+  margin: 0.25rem 0 0;
+  color: rgba(255, 255, 255, 0.85);
+  font-weight: var(--font-weight-subheading);
+}
+
 .group {
   padding-top: 1.5rem;
 }
@@ -205,6 +279,12 @@ async function copySearch() {
   border-radius: 0.5rem;
   background-color: rgba(255, 255, 255, 0.06);
   padding: 1.25rem 1.5rem;
+}
+
+// A group without a border that follows a bordered one needs its own gap, or its title
+// sits right under the box.
+.group--border + .group:not(.group--border) {
+  margin-top: 1.5rem;
 }
 
 .group-label {
@@ -308,6 +388,27 @@ async function copySearch() {
 
   &[disabled] {
     opacity: 0.4;
+  }
+}
+
+// Fields that appear after a scope change fade in. Fields that stay do not animate.
+@keyframes field-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.fields-grid > * {
+  animation: field-fade-in 0.15s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fields-grid > * {
+    animation: none;
+  }
+
+  .scope-frame[data-scope] {
+    transition: none;
   }
 }
 

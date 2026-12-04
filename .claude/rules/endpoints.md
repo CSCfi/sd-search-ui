@@ -71,8 +71,8 @@ unanswerable response leaves the draft unchanged.
 |---|---|---|
 | `text` | `<TextField>` | `dataset_title`, `dataset_description` |
 | `keyword` | `<OntologyPicker>` `:allow-free-text="true"` | `staining_target` |
-| `controlledValue` | `<MultiSelect>` | `sex` |
-| `ontology` | `<OntologyPicker>` `:allow-free-text="false"` | `anatomical_site`, `animal_species`, `specimen_type`, `block_preparation`, `diagnosis`, `finding`, `finding_severity`, `finding_chronicity`, `finding_distribution`, `finding_result_category` |
+| `controlledValue` | `<MultiSelect>` | `sex`, `control_terminology`. `observation_type` is also `controlledValue` but renders as the Summary / Distinct only switch (`<ObservationTypeSelector>`) |
+| `ontology` | `<OntologyPicker>` `:allow-free-text="false"` | `anatomical_site`, `animal_species`, `animal_strain`, `specimen_type`, `block_preparation`, `diagnosis`, `finding`, `finding_severity`, `finding_chronicity`, `finding_distribution`, `finding_result_category` |
 | `ontologyOrValue` | `<OntologyPicker>` `:allow-free-text="true"` | `fixation_type`, `staining_procedure`, `staining_substance` |
 | `iso8601Range` | `<RangePicker>` | `age_at_extraction` |
 
