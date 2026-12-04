@@ -3,9 +3,33 @@ import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useSearchStore } from '@/stores/searchStore'
 import { useFilteringTerms } from '@/composables/query/useFilteringTerms'
+import { useFiltersWithoutMatches } from '@/composables/query/useFiltersWithoutMatches'
+import { useClinicalSearch } from '@/composables/query/useClinicalSearch'
+import { useNonClinicalSearch } from '@/composables/query/useNonClinicalSearch'
+import { useActiveScope } from '@/composables/ui/useActiveScope'
+import { useContentConfig } from '@/composables/ui/useContentConfig'
 
 const { committedFilters, hasCommittedFilters } = storeToRefs(useSearchStore())
 const { data: filteringTermsData } = useFilteringTerms()
+const { search: searchContent } = useContentConfig()
+const { committedScope } = useActiveScope()
+const filtersWithoutMatches = useFiltersWithoutMatches()
+// The same queries the results sections use, so TanStack Query shares them and sends no extra request.
+const clinicalSearch = useClinicalSearch()
+const nonClinicalSearch = useNonClinicalSearch()
+
+// Only a scope with its own search can explain an empty result with a missing value.
+const noMatchScope = computed<'clinical' | 'non_clinical' | null>(() => {
+  const scope = committedScope.value
+  if (scope === 'clinical' && clinicalSearch.data.value?.responseSummary.numTotalResults === 0)
+    return scope
+  if (
+    scope === 'non_clinical' &&
+    nonClinicalSearch.data.value?.responseSummary.numTotalResults === 0
+  )
+    return scope
+  return null
+})
 
 const labelMap = computed<Map<string, string>>(() => {
   const terms = filteringTermsData.value ?? []
@@ -32,6 +56,17 @@ function displayValue(filter: { value: string | string[]; label?: string[] }): s
         <span class="tag-value">{{ displayValue(filter) }}</span>
       </li>
     </ul>
+    <template v-if="noMatchScope && filtersWithoutMatches.length > 0">
+      <span class="banner-label">{{ searchContent.noMatchLabel[noMatchScope] }}</span>
+      <ul class="filter-tags" role="list">
+        <li v-for="filter in filtersWithoutMatches" :key="filter.id" class="filter-tag no-match">
+          <span class="tag-id">{{ fieldLabel(filter.id) }}</span>
+          <span class="tag-sep">:</span>
+          <span class="tag-value">{{ displayValue(filter) }}</span>
+        </li>
+      </ul>
+      <p class="no-match-note" role="status">{{ searchContent.noMatchNote[noMatchScope] }}</p>
+    </template>
   </div>
 </template>
 
@@ -68,6 +103,17 @@ function displayValue(filter: { value: string | string[]; label?: string[] }): s
   background-color: var(--color-white);
   padding: 0.2rem 0.625rem;
   color: var(--color-text);
+  font-size: 0.8125rem;
+}
+
+.filter-tag.no-match {
+  border-style: dashed;
+}
+
+.no-match-note {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-text-secondary);
   font-size: 0.8125rem;
 }
 

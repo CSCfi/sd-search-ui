@@ -44,6 +44,12 @@ export interface ContentConfig {
      * `{fields}` is replaced by the labels of the filters that cause the lock.
      */
     scopeLocked: { clinical: string; non_clinical: string }
+    /**
+     * Shown in the results banner when a search returns nothing and some filters have no value
+     * in the searched scope. Keyed by the searched scope id.
+     */
+    noMatchLabel: { clinical: string; non_clinical: string }
+    noMatchNote: { clinical: string; non_clinical: string }
   }
   /** Plain text only. `{tab}` and `{fields}` are replaced in the two note strings. */
   aiSearch: {

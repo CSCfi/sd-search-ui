@@ -64,6 +64,16 @@ export const contentConfig = {
       non_clinical:
         'Not available while searching clinical images only. Remove {fields} to use these filters.',
     },
+    noMatchLabel: {
+      clinical: 'No matches in clinical images:',
+      non_clinical: 'No matches in non-clinical images:',
+    },
+    noMatchNote: {
+      clinical:
+        'No clinical image has these values, so the search returns nothing. Remove them to see more results.',
+      non_clinical:
+        'No non-clinical image has these values, so the search returns nothing. Remove them to see more results.',
+    },
   },
   aiSearch: {
     label: 'Describe your search',
