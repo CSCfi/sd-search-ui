@@ -1,5 +1,5 @@
-import { onUnmounted, ref } from 'vue'
-import { useMutation, useQueryClient } from '@tanstack/vue-query'
+import { computed, onUnmounted, ref } from 'vue'
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/vue-query'
 import {
   getFieldValues,
   getFilteringScopes,
@@ -7,7 +7,7 @@ import {
   interpretFilters,
 } from '@/services/api'
 import { fieldsConfig } from '@/services/config'
-import { useSearchStore } from '@/stores/searchStore'
+import { useSearchStore, type DatasetType } from '@/stores/searchStore'
 import type {
   AIInterpretation,
   BeaconFilteringTerm,
@@ -15,8 +15,7 @@ import type {
   FieldValue,
 } from '@/types/beacon'
 import { deriveScope, toStoreFilter, type StoreFilter } from '@/utils/aiFilters'
-
-const ONTOLOGY_TYPES = new Set<BeaconFilteringTerm['type']>(['ontology', 'ontologyOrValue'])
+import { allowedValueKeys, hasValueList, splitByAvailability } from '@/utils/scopeValues'
 
 // Store actions that mean the user changed the filter form by hand (or reset it). While a
 // request runs they abort it, because the response replaces the whole draft.
@@ -24,10 +23,43 @@ const MANUAL_ACTIONS = new Set([
   'setFilter',
   'removeFilters',
   'switchScope',
+  'selectScope',
   'setDatasetType',
   'setIncludeComplementary',
   'clearFilters',
 ])
+
+/**
+ * Removes the values of one filter that the target scope does not offer. A filter left with
+ * no value is dropped (`filter: null`). `removed` lists each removed value as "Field: value".
+ */
+function keepAvailableValues(
+  filter: StoreFilter,
+  term: BeaconFilteringTerm,
+  offeredValues: FieldValue[],
+): { filter: StoreFilter | null; removed: string[] } {
+  const values = Array.isArray(filter.value) ? filter.value : [filter.value]
+  if (values.length === 0) return { filter, removed: [] }
+
+  const { keptValues, keptLabels, removedLabels } = splitByAvailability(
+    values,
+    filter.labels,
+    allowedValueKeys(term, offeredValues),
+  )
+  const removed = removedLabels.map((label) => `${term.label}: ${label}`)
+
+  if (keptValues.length === 0) return { filter: null, removed }
+  if (removed.length === 0) return { filter, removed }
+
+  return {
+    filter: {
+      ...filter,
+      value: Array.isArray(filter.value) ? keptValues : keptValues[0]!,
+      ...(keptLabels ? { labels: keptLabels } : {}),
+    },
+    removed,
+  }
+}
 
 export type AIInputState =
   | { kind: 'idle' }
@@ -49,6 +81,9 @@ export function useAIFilterInput() {
   const queryClient = useQueryClient()
   const store = useSearchStore()
   const state = ref<AIInputState>({ kind: 'idle' })
+  // A scope change in progress also writes the draft, so the two must not run together.
+  const runningScopeChanges = useIsMutating({ mutationKey: ['scopeChange'] })
+  const isBlocked = computed(() => runningScopeChanges.value > 0)
   const mutation = useMutation({
     mutationFn: ({
       query,
@@ -84,7 +119,7 @@ export function useAIFilterInput() {
   }
 
   async function submit(text: string): Promise<boolean> {
-    if (controller) return false
+    if (controller || isBlocked.value) return false
     const current = new AbortController()
     controller = current
     state.value = { kind: 'loading' }
@@ -107,23 +142,23 @@ export function useAIFilterInput() {
     }
   }
 
-  async function fetchValues(fieldId: string): Promise<FieldValue[]> {
-    // Same key as useFieldValues on the All tab, so the picker reuses the cached list.
-    return queryClient.fetchQuery({
-      queryKey: ['values', fieldId, 'all'],
-      queryFn: () => getFieldValues(fieldId, 'all'),
+  async function fetchValues(fieldId: string, scope: DatasetType): Promise<FieldValue[]> {
+    // Same key as useFieldValues for this scope, so the picker reuses the cached list.
+    return queryClient.query({
+      queryKey: ['values', fieldId, scope],
+      queryFn: () => getFieldValues(fieldId, scope),
       staleTime: 4 * 60 * 60 * 1000,
     })
   }
 
   async function apply(response: AIInterpretation, signal: AbortSignal): Promise<boolean> {
     const [termsResponse, scopes] = await Promise.all([
-      queryClient.fetchQuery({
+      queryClient.query({
         queryKey: ['filteringTerms'],
         queryFn: getFilteringTerms,
         staleTime: Infinity,
       }),
-      queryClient.fetchQuery({
+      queryClient.query({
         queryKey: ['filteringScopes'],
         queryFn: getFilteringScopes,
         staleTime: Infinity,
@@ -146,49 +181,12 @@ export function useAIFilterInput() {
       return false
     }
 
-    // Labels of concept ids that are already selected sit on the draft; only new ids need
-    // the `/values` list.
-    const draftLabels = (fieldId: string) => {
-      const draft = store.draftFilters.find((d) => d.id === fieldId)
-      const known = new Map<string, string>()
-      if (draft && Array.isArray(draft.value) && draft.label?.length === draft.value.length) {
-        draft.value.forEach((v, i) => known.set(v, draft.label![i]!))
-      }
-      return known
-    }
-    const knownByField = new Map<string, Map<string, string>>()
-    const valuesByField = new Map<string, FieldValue[]>()
-    await Promise.all(
-      usable
-        .filter((f) => ONTOLOGY_TYPES.has(terms.get(f.id)!.type))
-        .map(async (f) => {
-          const known = draftLabels(f.id)
-          knownByField.set(f.id, known)
-          const isNew = (Array.isArray(f.value) ? f.value : [f.value]).some((v) => !known.has(v))
-          if (isNew) valuesByField.set(f.id, await fetchValues(f.id))
-        }),
-    )
-
-    const mapped: StoreFilter[] = []
-    for (const f of usable) {
-      const result = toStoreFilter(
-        terms.get(f.id)!.type,
-        f,
-        valuesByField.get(f.id),
-        knownByField.get(f.id),
-      )
-      if (result === null) {
-        state.value = { kind: 'error' }
-        return false
-      }
-      mapped.push(result)
-    }
-
+    // The scope is decided first, because the value lists to check against belong to it.
     const fieldScopes = new Map(
       termsResponse.response.filteringTerms.map((t) => [t.id, t.scopes] as const),
     )
     const decision = deriveScope(
-      mapped.map((f) => f.id),
+      usable.map((f) => f.id),
       fieldScopes,
       scopes.map((s) => s.id),
       store.datasetType,
@@ -197,28 +195,77 @@ export function useAIFilterInput() {
       state.value = { kind: 'mixed-scope' }
       return false
     }
+    const targetScope: DatasetType = decision.kind === 'switch' ? decision.scope : store.datasetType
+
+    // Labels of concept ids that are already selected sit on the draft and win over the list.
+    const draftLabels = (fieldId: string) => {
+      const draft = store.draftFilters.find((d) => d.id === fieldId)
+      const known = new Map<string, string>()
+      if (draft && Array.isArray(draft.value) && draft.label?.length === draft.value.length) {
+        draft.value.forEach((v, i) => known.set(v, draft.label![i]!))
+      }
+      return known
+    }
+    const valuesByField = new Map<string, FieldValue[]>()
+    await Promise.all(
+      usable
+        .filter((f) => hasValueList(terms.get(f.id)!))
+        .map(async (f) => valuesByField.set(f.id, await fetchValues(f.id, targetScope))),
+    )
+
+    const mapped: StoreFilter[] = []
+    for (const f of usable) {
+      const result = toStoreFilter(
+        terms.get(f.id)!.type,
+        f,
+        valuesByField.get(f.id),
+        draftLabels(f.id),
+      )
+      if (result === null) {
+        state.value = { kind: 'error' }
+        return false
+      }
+      mapped.push(result)
+    }
+
+    // A value that the target scope does not offer is dropped, like in a manual scope change.
+    const available: StoreFilter[] = []
+    const removedValues: string[] = []
+    for (const filter of mapped) {
+      const offeredValues = valuesByField.get(filter.id)
+      if (!offeredValues) {
+        available.push(filter)
+        continue
+      }
+      const result = keepAvailableValues(filter, terms.get(filter.id)!, offeredValues)
+      if (result.filter) available.push(result.filter)
+      removedValues.push(...result.removed)
+    }
+    if (available.length === 0 && mapped.length > 0) {
+      state.value = { kind: 'not-understood', interpretation: response.interpretation }
+      return false
+    }
 
     // Last point of no return: a cancel during the lookups above must change nothing.
     if (signal.aborted) return false
 
-    let removed: string[] = []
+    let removedFields: string[] = []
     let switchedTo: string | undefined
     applying = true
     try {
       // Tab first, so the fields exist in the form before their values are written.
-      // Without scope tabs the scope follows from the filters, so there is no tab to switch.
-      if (decision.kind === 'switch' && fieldsConfig.scope_tabs === true) {
-        removed = store
+      if (decision.kind === 'switch') {
+        removedFields = store
           .switchScope(decision.scope, fieldScopes)
           .map((id) => terms.get(id)?.label ?? id)
         switchedTo = scopes.find((s) => s.id === decision.scope)?.label ?? decision.scope
       }
       // The response is the complete set: a shown field that is absent from it is cleared.
-      const kept = new Set(mapped.map((f) => f.id))
+      const kept = new Set(available.map((f) => f.id))
       store.removeFilters(
         store.draftFilters.filter((d) => isShown(d.id) && !kept.has(d.id)).map((d) => d.id),
       )
-      for (const f of mapped) {
+      for (const f of available) {
         store.setFilter(f.id, f.value, f.labels, f.includeDescendantTerms)
       }
       store.commit()
@@ -229,11 +276,11 @@ export function useAIFilterInput() {
     state.value = {
       kind: 'success',
       interpretation: response.interpretation,
-      removed,
+      removed: [...removedFields, ...removedValues],
       ...(switchedTo !== undefined ? { switchedTo } : {}),
     }
     return true
   }
 
-  return { state, submit, cancel, dismiss }
+  return { state, isBlocked, submit, cancel, dismiss }
 }

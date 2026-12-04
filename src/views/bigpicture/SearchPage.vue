@@ -3,7 +3,8 @@ import { useRoute } from 'vue-router'
 import DeploymentStatusBar from '@/components/ui/DeploymentStatusBar.vue'
 import SearchForm from '@/components/SearchForm.vue'
 import AiSearchInput from '@/components/AiSearchInput.vue'
-import ScopeSection from '@/components/filters/ScopeSection.vue'
+import ScopeSelector from '@/components/filters/ScopeSelector.vue'
+import ScopeStatus from '@/components/filters/ScopeStatus.vue'
 import ResultsBanner from '@/components/ResultsBanner.vue'
 import ResultsTable from '@/components/bigpicture/ResultsTable.vue'
 import NonClinicalResults from '@/components/bigpicture/NonClinicalResults.vue'
@@ -35,12 +36,8 @@ for (const [id, raw] of entries) {
 }
 
 // Unvalidated external string — an id that matches no backend scope is reset to 'all' by
-// SearchForm once /filtering_scopes resolves. Ignored without scope tabs, because the scope
-// then follows from the filters.
-const tabParam =
-  fieldsConfig.scope_tabs === true && typeof route.query.tab === 'string'
-    ? (route.query.tab as DatasetType)
-    : undefined
+// ScopeSelector once /filtering_scopes resolves.
+const tabParam = typeof route.query.tab === 'string' ? (route.query.tab as DatasetType) : undefined
 const complementaryParam = route.query.complementary === 'true'
 
 if (parsed.length > 0) {
@@ -63,8 +60,11 @@ if (parsed.length > 0) {
             <template v-if="fieldsConfig.ai_search === true" #ai-input>
               <AiSearchInput />
             </template>
-            <template #scope-section>
-              <ScopeSection />
+            <template #scope-selector>
+              <ScopeSelector />
+            </template>
+            <template #scope-status>
+              <ScopeStatus />
             </template>
           </SearchForm>
         </div>
@@ -91,6 +91,11 @@ if (parsed.length > 0) {
 
   .section-inner {
     @include container;
+  }
+
+  // Keeps the page height steady while the results of a cleared scope change are empty.
+  .results {
+    min-height: 240px;
   }
 
   .title {

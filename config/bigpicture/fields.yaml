@@ -1,8 +1,3 @@
-# Field ids rendered above the filter tabs in the #header slot of FilterTabGroup,
-# instead of the regular filter grid. Matched against filteringTerms at runtime.
-header:
-  - observation_type
-
 # Enables the complementary data feature (the "Search also for complementary data"
 # toggle, the `complementary` URL param, and complementary rows in the results).
 # Omitted or false = feature off for this service.
@@ -11,11 +6,6 @@ complementary: false
 # Enables the AI-assisted "Describe your search" text input at the top of the
 # search form.
 ai_search: false
-
-# true = scope tabs (All data / Clinical / Non-clinical) are shown and the user picks the scope.
-# false or omitted = the scope follows from the chosen filters, and the filters of the
-# other scope are locked.
-scope_tabs: false
 
 # Field ids to hide in the search UI.
 # All fields returned by /filtering_terms are shown by default.
@@ -30,8 +20,8 @@ hidden_description:
 
 # Scope ids (from /filtering_scopes) to hide entirely from the search UI.
 # When listed, the scope's tab and all its fields are hidden.
-# If only one scope remains visible, the "All data" tab is also hidden
-# and the search automatically targets that scope.
+# If only one scope remains visible, no tabs are shown and the search
+# automatically targets that scope.
 hidden_scopes: []
 
 # Field ids for which the ontology concept ID is shown in parentheses next to
@@ -52,14 +42,9 @@ show_concept_id:
   - staining_procedure
   - staining_substance
 
-# Group ids (from /filtering_groups) and scope ids (from /filtering_scopes)
-# that render with a bordered box in the search form.
-# All groups/scopes render without a border by default.
-# Note: group ids and scope ids share this list — they don't collide today.
+# Group ids (from groups.yaml) that render with a bordered box in the search form.
+# All groups render without a border by default.
 bordered:
   - subject
   - sample
   - staining
-  - clinical
-  - non_clinical
-  - finding_details

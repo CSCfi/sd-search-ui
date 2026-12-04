@@ -30,12 +30,12 @@ Biomedical researchers at universities and research institutions who:
 ## User Journey
 
 1. Researcher logs in via their institutional account (LifeScience AAI)
-2. Researcher optionally selects an observation type (Distinct / Summary). The scope (clinical / non-clinical) is not picked: it follows from the filters chosen in step 3. A clinical-only filter (e.g. Diagnosis) locks the non-clinical filters, and a non-clinical-only filter (e.g. Finding, Biological species) locks the clinical ones. Services can switch scope tabs back on with `scope_tabs: true` in `fields.yaml`
+2. Researcher picks the scope with the tabs at the top of the form: Clinical (default) or Non-clinical. A researcher searches one scope at a time, because access is applied for one scope at a time. The form shows the shared fields and the fields of the selected scope. Changing the scope removes filters and selected values that the new scope does not offer, clears the results, and tells the researcher what was removed. When a service shows only one scope, there are no tabs
 3. Researcher fills in search filters describing their criteria
-   (e.g. human tissue, lung, specific staining method, age range)
+   (e.g. human tissue, lung, specific staining method, age range) and optionally switches the observation type between Summary and Distinct only
 4. Researcher submits the search and sees matching datasets with image counts
 5. For clinical data: researcher reviews dataset list, selects relevant datasets, requests access via REMS
-6. For non-clinical data: researcher sees a total matching image count and applies for access as a virtual dataset
+6. For non-clinical data (Non-clinical scope): researcher sees a total matching image count and applies for access as a virtual dataset
 7. After approval, researcher gains access to images in BigPicture
 
 ## Search Filters
@@ -47,6 +47,9 @@ is backend-driven (`GET /filtering_terms`) — the table below reflects the curr
 |---|---|---|---|
 | `dataset_description` | Dataset description | clinical + non_clinical | text |
 | `animal_species` | Biological species | non_clinical | ontology |
+| `animal_strain` | Strain | non_clinical | ontology (SEND) |
+| `control_terminology` | Control / Treated | non_clinical | controlledValue |
+| `observation_type` | Observation type | clinical + non_clinical | controlledValue |
 | `anatomical_site` | Anatomical site | clinical + non_clinical | ontology |
 | `sex` | Sex | clinical + non_clinical | controlledValue |
 | `age_at_extraction` | Age at extraction | clinical + non_clinical | iso8601Range |

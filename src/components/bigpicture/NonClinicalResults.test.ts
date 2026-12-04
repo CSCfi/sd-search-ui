@@ -1,9 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { useSearchStore } from '@/stores/searchStore'
-import { fieldsConfig } from '@/services/config'
 
 const postNonClinicalQuery = vi.fn<(...args: unknown[]) => Promise<unknown>>()
 const getFilteringScopes = vi.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([
@@ -25,15 +24,8 @@ const { default: NonClinicalResults } = await import('./NonClinicalResults.vue')
 
 describe('NonClinicalResults', () => {
   let pinia: ReturnType<typeof createPinia>
-  const originalScopeTabs = fieldsConfig.scope_tabs
-
-  afterEach(() => {
-    fieldsConfig.scope_tabs = originalScopeTabs
-  })
 
   beforeEach(() => {
-    // These cases pick the scope with setDatasetType, which only counts with scope tabs on.
-    fieldsConfig.scope_tabs = true
     pinia = createPinia()
     setActivePinia(pinia)
     postNonClinicalQuery.mockReset()
@@ -53,6 +45,16 @@ describe('NonClinicalResults', () => {
   it('renders nothing before a search is committed', () => {
     const wrapper = mountComponent()
     expect(wrapper.find('.non-clinical-results').exists()).toBe(false)
+  })
+
+  it('names the scope in the prompt before a search, and shows no heading', () => {
+    useSearchStore().setDatasetType('non_clinical')
+    useSearchStore().commit()
+    const wrapper = mountComponent()
+    expect(wrapper.find('.no-filters-heading').text()).toBe(
+      'Start by selecting filters to search non-clinical images.',
+    )
+    expect(wrapper.find('.scope-heading').exists()).toBe(false)
   })
 
   it('renders nothing when the committed tab is clinical only', async () => {

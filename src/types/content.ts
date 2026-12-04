@@ -19,6 +19,17 @@ export interface AnnouncementConfig {
   endsAt?: string | null
 }
 
+export interface ScopeCopy {
+  /** Heading of the frame under the scope tabs. */
+  heading: string
+  /** Line under the frame heading. */
+  description: string
+  /** Text of the results area before a search, naming the scope. */
+  emptyResults: string
+  /** Helper under the observation type switch, naming the filter the switch applies to. */
+  observationHint: string
+}
+
 export interface ContentConfig {
   announcement?: AnnouncementConfig
   navLogo: {
@@ -37,13 +48,22 @@ export interface ContentConfig {
   }
   search: {
     filterHintHtml: string
-    /** Status line above the filters, keyed by the scope the search currently targets. */
-    scopeStatus: { all: string; clinical: string; non_clinical: string }
+    /** Texts that name the selected scope, keyed by the scope id. */
+    scopeStatus: Record<'clinical' | 'non_clinical', ScopeCopy>
     /**
-     * Message on a locked panel, keyed by the scope id of the LOCKED panel.
-     * `{fields}` is replaced by the labels of the filters that cause the lock.
+     * Messages of the status slot in the scope frame. Plain text. `{scope}` is replaced by the
+     * lowercase scope label, `{count}` by the number of removed selections and `{list}` by the
+     * removed fields and values.
      */
-    scopeLocked: { clinical: string; non_clinical: string }
+    scopeChange: {
+      pending: string
+      failed: string
+      removedFull: string
+      removedCollapsed: string
+      showDetails: string
+      hideDetails: string
+      dismissLabel: string
+    }
   }
   /** Plain text only. `{tab}` and `{fields}` are replaced in the two note strings. */
   aiSearch: {

@@ -10,10 +10,12 @@ const hoisted = vi.hoisted(() => ({
   dismiss: vi.fn<() => void>(),
 }))
 let state: Ref<AIInputState>
+let isBlocked: Ref<boolean>
 
 vi.mock('@/composables/query/useAIFilterInput', () => ({
   useAIFilterInput: () => ({
     state,
+    isBlocked,
     submit: hoisted.submit,
     cancel: hoisted.cancel,
     dismiss: hoisted.dismiss,
@@ -32,6 +34,7 @@ describe('AiSearchInput', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     state = ref<AIInputState>({ kind: 'idle' })
+    isBlocked = ref(false)
     hoisted.submit.mockResolvedValue(true)
   })
 
@@ -44,6 +47,15 @@ describe('AiSearchInput', () => {
     expect(disabled()).toBe('true')
     await type(w, 'male')
     expect(disabled()).toBe('false')
+  })
+
+  it('disables Apply and does not submit while a scope change is running', async () => {
+    isBlocked.value = true
+    const w = mountInput()
+    await type(w, 'male')
+    expect(w.find('.btn-apply').attributes('disabled')).toBe('true')
+    await w.find('input').trigger('keydown.enter')
+    expect(hoisted.submit).not.toHaveBeenCalled()
   })
 
   it('submits the trimmed text on Apply and on Enter', async () => {

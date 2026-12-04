@@ -15,9 +15,9 @@ const FIELD: BeaconFilteringTerm = {
 
 let pinia: ReturnType<typeof createPinia>
 
-function mountSelector(selected: string | null = null) {
+function mountSelector(selected: string | null = null, hint?: string) {
   return mount(ObservationTypeSelector, {
-    props: { field: FIELD, selected },
+    props: { field: FIELD, selected, hint },
     global: { plugins: [pinia] },
   })
 }
@@ -29,6 +29,15 @@ describe('ObservationTypeSelector', () => {
   beforeEach(() => {
     pinia = createPinia()
     setActivePinia(pinia)
+  })
+
+  it('shows the helper line it is given', () => {
+    const wrapper = mountSelector(null, 'Applies to the Diagnosis filter.')
+    expect(wrapper.find('.qualifier-hint').text()).toBe('Applies to the Diagnosis filter.')
+  })
+
+  it('shows no helper line when none is given', () => {
+    expect(mountSelector().find('.qualifier-hint').exists()).toBe(false)
   })
 
   it('renders toggle unchecked when selected is undefined', () => {
