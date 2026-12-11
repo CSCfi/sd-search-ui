@@ -85,7 +85,6 @@ Library: `@lucide/vue`. Import icons individually — tree-shakeable.
 | `Loader` | Loading spinner |
 | `Info` | Field info tooltip trigger |
 | `Link` | Copy filter URL button |
-| `Stethoscope` / `FlaskConical` | Clinical / Non-clinical scope, on the scope tabs and the results heading |
 | `Check` | Selected scope tab, hidden below the tablet breakpoint |
 | `CircleAlert` | Scope change failure message |
 

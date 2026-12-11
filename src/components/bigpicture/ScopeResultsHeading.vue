@@ -1,18 +1,13 @@
 <script setup lang="ts">
-import { FlaskConical, Stethoscope } from '@lucide/vue'
-
 defineProps<{
   scope: 'clinical' | 'non_clinical'
   label: string
 }>()
-
-const ICONS = { clinical: Stethoscope, non_clinical: FlaskConical }
 </script>
 
 <template>
   <h2 class="scope-heading" :class="`scope-heading--${scope}`">
     <span class="scope-heading-title">
-      <component :is="ICONS[scope]" :size="20" aria-hidden="true" />
       {{ label }}
     </span>
     <slot />

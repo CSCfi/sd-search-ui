@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
-import { Check, FlaskConical, Loader, Stethoscope } from '@lucide/vue'
+import { Check, Loader } from '@lucide/vue'
 import { useFilteringScopes } from '@/composables/query/useFilteringScopes'
 import { useFieldScopes } from '@/composables/ui/useFieldScopes'
 import { useScopeChange } from '@/composables/ui/useScopeChange'
@@ -17,12 +17,6 @@ const { changeScope, isPending } = useScopeChange()
 const visibleScopes = computed(() =>
   (filteringScopes.value ?? []).filter((scope) => !fieldsConfig.hidden_scopes.includes(scope.id)),
 )
-
-// Scope ids come from the backend, so a scope without an icon here simply shows no icon.
-const SCOPE_ICONS = { clinical: Stethoscope, non_clinical: FlaskConical } as Record<
-  string,
-  typeof Stethoscope | undefined
->
 
 // Clinical when it is visible, otherwise the first visible scope.
 const defaultScopeId = computed(
@@ -117,12 +111,6 @@ function onKeydown(event: KeyboardEvent, index: number) {
       @click="select(scope.id)"
       @keydown="onKeydown($event, index)"
     >
-      <component
-        :is="SCOPE_ICONS[scope.id]"
-        v-if="SCOPE_ICONS[scope.id]"
-        :size="20"
-        aria-hidden="true"
-      />
       <span class="scope-tab-label">{{ scope.label }}</span>
       <Loader v-if="pendingScopeId === scope.id" :size="16" class="spinner" aria-hidden="true" />
       <Check
