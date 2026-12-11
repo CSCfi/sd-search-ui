@@ -243,17 +243,19 @@ export function useAIFilterInput() {
     applying = true
     try {
       // Tab first, so the fields exist in the form before their values are written.
-      // The switch resets the draft. Shared filters that the backend returns, such as a sex
-      // filter from the old draft, are written back below, so the AI decides what carries over.
+      // The switch restores the target scope's earlier filters. The returned filters are written
+      // over them, and restored filters the response does not mention stay, so a short prompt
+      // can add to an earlier search.
       if (decision.kind === 'switch') {
         store.selectScope(decision.scope)
         switchedTo = scopes.find((s) => s.id === decision.scope)?.label ?? decision.scope
+      } else {
+        // The response is the complete set: a shown field that is absent from it is cleared.
+        const kept = new Set(available.map((f) => f.id))
+        store.removeFilters(
+          store.draftFilters.filter((d) => isShown(d.id) && !kept.has(d.id)).map((d) => d.id),
+        )
       }
-      // The response is the complete set: a shown field that is absent from it is cleared.
-      const kept = new Set(available.map((f) => f.id))
-      store.removeFilters(
-        store.draftFilters.filter((d) => isShown(d.id) && !kept.has(d.id)).map((d) => d.id),
-      )
       for (const f of available) {
         store.setFilter(f.id, f.value, f.labels, f.includeDescendantTerms)
       }

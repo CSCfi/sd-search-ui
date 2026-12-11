@@ -65,7 +65,6 @@ export const contentConfig = {
         emptyResults: 'Start by selecting filters to search non-clinical images.',
       },
     },
-    scopeReset: 'Filters were reset.',
   },
   aiSearch: {
     label: 'Describe your search',

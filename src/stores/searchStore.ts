@@ -6,6 +6,21 @@ import { fieldsConfig } from '@/services/config'
 
 export type DatasetType = 'all' | 'clinical' | 'non_clinical'
 
+interface ScopeSnapshot {
+  draftFilters: BeaconQueryFilter[]
+  committedFilters: BeaconQueryFilter[]
+  includeComplementary: boolean
+  committedIncludeComplementary: boolean
+}
+
+// Copies the arrays too, because setFilter and setUrlLabel change filters in place.
+const cloneFilters = (filters: BeaconQueryFilter[]): BeaconQueryFilter[] =>
+  filters.map((f) => ({
+    ...f,
+    value: Array.isArray(f.value) ? [...f.value] : f.value,
+    ...(f.label ? { label: [...f.label] } : {}),
+  }))
+
 const isComplementaryEnabled = () => fieldsConfig.complementary === true
 
 export const useSearchStore = defineStore('search', () => {
@@ -15,6 +30,9 @@ export const useSearchStore = defineStore('search', () => {
   const committedDatasetType = ref<DatasetType>('all')
   const includeComplementary = ref(false)
   const committedIncludeComplementary = ref(false)
+
+  // Search state of each scope the user has left, kept in memory only. A reload loses it.
+  const scopeSnapshots = ref<Partial<Record<DatasetType, ScopeSnapshot>>>({})
 
   const setFilter = (
     id: string,
@@ -67,15 +85,31 @@ export const useSearchStore = defineStore('search', () => {
     committedDatasetType.value = scope
   }
 
-  // The two scopes share no filter state: changing scope resets every filter, the complementary
-  // toggle and the results. Keeping a shared filter would apply a value that the other
-  // scope's value list may not offer.
+  // Each scope keeps its own filters, complementary toggle and committed search. Leaving a scope
+  // saves them and entering a scope restores them, so the user can return to an earlier search.
+  // No filter is copied between scopes, because the other scope's value list may not offer it.
   const selectScope = (type: DatasetType) => {
+    if (type === datasetType.value) return
+    if (datasetType.value !== 'all') {
+      scopeSnapshots.value[datasetType.value] = {
+        draftFilters: cloneFilters(draftFilters.value),
+        committedFilters: cloneFilters(committedFilters.value),
+        includeComplementary: includeComplementary.value,
+        committedIncludeComplementary: committedIncludeComplementary.value,
+      }
+    }
+    const saved = scopeSnapshots.value[type]
     datasetType.value = type
-    clearFilters()
+    committedDatasetType.value = type
+    draftFilters.value = saved ? cloneFilters(saved.draftFilters) : []
+    committedFilters.value = saved ? cloneFilters(saved.committedFilters) : []
+    includeComplementary.value = saved?.includeComplementary ?? false
+    committedIncludeComplementary.value = saved?.committedIncludeComplementary ?? false
+    syncUrl(committedFilters.value, committedIncludeComplementary.value)
   }
 
-  // The selected scope stays: the user remains on the scope they chose.
+  // The selected scope stays: the user remains on the scope they chose. Snapshots of the other
+  // scopes are not touched.
   const clearFilters = () => {
     draftFilters.value = []
     committedFilters.value = []
@@ -85,6 +119,19 @@ export const useSearchStore = defineStore('search', () => {
     void router.replace({ query: datasetType.value !== 'all' ? { tab: datasetType.value } : {} })
   }
 
+  const syncUrl = (filters: BeaconQueryFilter[], complementary: boolean) => {
+    const filterEntries = Object.fromEntries(
+      filters.map((f) => [f.id, Array.isArray(f.value) ? f.value.join(',') : f.value]),
+    )
+    void router.replace({
+      query: {
+        ...filterEntries,
+        ...(datasetType.value !== 'all' ? { tab: datasetType.value } : {}),
+        ...(complementary ? { complementary: 'true' } : {}),
+      },
+    })
+  }
+
   // Apply the current draft as the active search state and sync it to the URL.
   // Array-valued filters are serialized as comma-separated query params, and the default
   // dataset type (`all`) is omitted from the URL.
@@ -92,19 +139,7 @@ export const useSearchStore = defineStore('search', () => {
     committedFilters.value = [...draftFilters.value]
     committedDatasetType.value = datasetType.value
     committedIncludeComplementary.value = includeComplementary.value
-    const filterEntries = Object.fromEntries(
-      committedFilters.value.map((f) => [
-        f.id,
-        Array.isArray(f.value) ? f.value.join(',') : f.value,
-      ]),
-    )
-    router.replace({
-      query: {
-        ...filterEntries,
-        ...(datasetType.value !== 'all' ? { tab: datasetType.value } : {}),
-        ...(includeComplementary.value ? { complementary: 'true' } : {}),
-      },
-    })
+    syncUrl(committedFilters.value, includeComplementary.value)
   }
 
   // URL values are untrusted. Filters and scope commit immediately and self-correct if

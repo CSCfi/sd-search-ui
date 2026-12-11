@@ -63,7 +63,7 @@ function select(scopeId: string) {
   store.selectScope(scopeId as DatasetType)
   const scopeText =
     scopeId === 'clinical' || scopeId === 'non_clinical' ? search.scopeStatus[scopeId] : undefined
-  announcement.value = scopeText ? `${scopeText.description} ${search.scopeReset}` : ''
+  announcement.value = scopeText ? scopeText.description : ''
 }
 
 const stripRef = useTemplateRef<HTMLDivElement>('strip')

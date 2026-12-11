@@ -193,7 +193,7 @@ Run before every PR that touches the search form or results view.
 - [ ] Clinical shows Diagnosis and no Finding, Severity, Chronicity, Distribution, Result category, Biological species, Strain or Control / Treated
 - [ ] Non-clinical shows the reverse. Shared fields appear in both
 - [ ] Arrow keys move focus between tabs without switching. Enter or Space switches, and focus stays on the tab
-- [ ] Switching resets all filters, shared ones included, and the complementary toggle. No notice appears
+- [ ] Switching saves the filters and complementary toggle of the scope left and restores those of the target scope (empty on first visit). Shared fields are not copied. No notice appears
 - [ ] Switching clears the results area and shows "Start by selecting filters to search … images." The form is empty
 - [ ] Clinical results show the dataset list. Non-clinical results show only the image count
 - [ ] "Clear search" keeps the selected scope
@@ -218,7 +218,7 @@ Run before every PR that touches the search form or results view.
 - [ ] Dataset title, description, and match counts are displayed
 - [ ] Non-clinical panel shows total matching image count
 - [ ] "Apply for access" opens REMS in a new tab with correct URL
-- [ ] "Clear search" resets all fields and removes results, and keeps the selected scope
+- [ ] "Clear search" resets all fields and removes results of the active scope only, keeps the selected scope, and leaves the other scope's saved search
 
 ### Auth
 - [ ] Unauthenticated user is redirected to login

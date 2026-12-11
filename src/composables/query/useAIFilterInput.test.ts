@@ -428,6 +428,21 @@ describe('useAIFilterInput', () => {
     ])
   })
 
+  it('keeps the earlier filters of the target scope and writes the returned ones over them', async () => {
+    store.resetScope('non_clinical')
+    store.setFilter('finding', ['1'])
+    store.setFilter('sex', 'Male')
+    store.selectScope('clinical')
+    respond('Finding', [aiFilter('finding', ['68453008'])])
+    const { api } = setup()
+    await api.submit('finding')
+    expect(store.datasetType).toBe('non_clinical')
+    expect(store.draftFilters.map((f) => [f.id, f.value])).toEqual([
+      ['finding', ['68453008']],
+      ['sex', 'Male'],
+    ])
+  })
+
   it('keeps the active tab when only shared fields are returned', async () => {
     store.setDatasetType('clinical')
     respond('Male', [aiFilter('sex', 'Male')])

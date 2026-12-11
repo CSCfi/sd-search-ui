@@ -48,8 +48,6 @@ export interface ContentConfig {
     filterHintHtml: string
     /** Texts that name the selected scope, keyed by the scope id. */
     scopeStatus: Record<'clinical' | 'non_clinical', ScopeCopy>
-    /** Read by screen readers after a tab click, after the scope description. */
-    scopeReset: string
   }
   /** Plain text only. `{tab}` and `{fields}` are replaced in the two note strings. */
   aiSearch: {
