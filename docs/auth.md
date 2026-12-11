@@ -22,6 +22,27 @@ these five paths. `/refresh` is at the origin root, not under `/api`.
 
 ## Flow
 
+```mermaid
+sequenceDiagram
+    participant U as Browser
+    participant N as nginx (app origin)
+    participant B as Backend
+    participant A as LS AAI
+
+    Note over U: Protected route, not logged in.<br/>Save postLoginRedirect, go to /
+    U->>N: GET /login
+    N->>B: proxy
+    B-->>U: redirect to LS AAI
+    U->>A: authenticate
+    A-->>U: redirect to /callback on the app origin
+    U->>N: GET /callback
+    N->>B: proxy
+    B-->>U: Set-Cookie access_token and refresh_token (host-only), redirect into the app
+    U->>N: GET /api/... (withCredentials)
+    N->>B: proxy with the cookies
+    B-->>U: 200, or 401 (see Session Refresh)
+```
+
 1. Unauthenticated user hits a protected route → saved to `sessionStorage` as `postLoginRedirect`, then redirected to `/`
 2. Backend handles AAI OIDC on `/login` and `/callback`, sets a host-only session cookie
 3. Frontend checks login state by making a real API call — never via `document.cookie`
@@ -65,19 +86,43 @@ every tab of the origin, so two refreshes at once race: the loser presents a spe
 
 ### `recoverSession(retry)` — shared by the interceptor and `checkSession()`
 
-Returns `{ kind: 'ok', value } | 'expired' | 'unavailable' | { kind: 'failed', error }`. Inside the lock:
+Returns `{ kind: 'ok', value } | 'expired' | 'unavailable' | { kind: 'failed', error }`. Everything
+below runs inside the `session-refresh` lock:
 
-1. **Retry first.** Call `retry()`. Another tab, or an earlier 401 in this tab, may already have
-   renewed the cookies. The refresh cookie is `httponly`, so retrying is the only way to find out.
-   Success → `ok`, no refresh. A failure other than 401 → `failed`.
-2. Call `refreshSession()`.
-   - `'unavailable'` → `unavailable`. Never a logout.
-   - `'ok'` → `retry()` once. Success → `ok`. Any failure → `failed` (a 401 here is a downstream
-     rejection, not an expired session).
-   - `'expired'` → **retry before logout**: `retry()` once more, because another tab may have won
-     the race. Success → `ok`. 401 again → `revokeSession()` (`DELETE /refresh`, see Logout), then
-     `expired` (session over). Other failure → `failed`. `unavailable` and `failed` never revoke:
-     the session is not proven dead.
+```mermaid
+flowchart TD
+    A["1. retry() the original request"]
+    A -->|success| ok1([ok])
+    A -->|error other than 401| f1([failed])
+    A -->|401| B["2. POST /refresh"]
+
+    B -->|"503 or network error"| un([unavailable])
+    B -->|"204 refreshed"| C["3a. retry()"]
+    B -->|"401 expired"| D["3b. retry() once more"]
+
+    C -->|success| ok2([ok])
+    C -->|"any error, including 401"| f2([failed])
+
+    D -->|success| ok3([ok])
+    D -->|error other than 401| f3([failed])
+    D -->|401| E["DELETE /refresh<br/>revokeSession()"]
+    E --> ex([expired])
+
+    classDef good fill:#d4edda,stroke:#2e7d32,color:#000
+    classDef bad fill:#f8d7da,stroke:#c62828,color:#000
+    classDef warn fill:#fff3cd,stroke:#b58900,color:#000
+    class ok1,ok2,ok3 good
+    class f1,f2,f3,ex bad
+    class un warn
+```
+
+- **Retry first.** Another tab, or an earlier 401 in this tab, may already have renewed the
+  cookies. The refresh cookie is `httponly`, so retrying is the only way to find out.
+- After a refresh `204`, a 401 on the retry is a downstream rejection, not an expired session.
+  The result is `failed`.
+- After a refresh `401`, **retry before logout**: another tab may have won the race.
+- Only the last branch revokes. `unavailable` and `failed` never revoke, because the session is
+  not proven dead.
 
 `isUnauthorized(error)` recognises an `AxiosError` with status 401 and an `ApiError` with
 `status === 401` (errors from a retried request through `apiClient`/`dodClient` are already
@@ -113,6 +158,24 @@ answers. Two paths do this:
 |---|---|---|
 | User clicks Logout | `AppNavbar.vue` → `logoutSession()` | Clears `postLoginRedirect`, then runs `revokeSession()` inside `navigator.locks.request('session-refresh', { signal: AbortSignal.timeout(8000) }, ...)`, then `window.location.href = '/logout'` |
 | Session proven dead | `recover()` `expired` branch | Calls `revokeSession()` directly (already inside the lock), then returns `expired`; the interceptor or guard navigates |
+
+The user-click path in `logoutSession()`:
+
+```mermaid
+flowchart TD
+    U[User clicks Logout] --> A["logoutSession()<br/>remove postLoginRedirect"]
+    A --> L{"navigator.locks<br/>available?"}
+    L -->|no| R1["revokeSession()<br/>DELETE /refresh"]
+    L -->|yes| W["Wait for the session-refresh lock<br/>(at most 8 s)"]
+    W -->|lock acquired| R2["revokeSession() while<br/>holding the lock"]
+    W -->|wait aborted| R3["revokeSession() without<br/>the lock"]
+    R1 --> N
+    R2 --> N
+    R3 --> N
+    N["window.location.href = /logout<br/>GET /logout clears both cookies"]
+```
+
+Every branch navigates, including when the revoke fails or times out (5 s).
 
 - `revokeSession()` uses plain `axios.delete('/refresh', { withCredentials: true, timeout: 5000 })`
   (not `apiClient`, whose `baseURL` is `/api`), swallows every error and always resolves. Logging

@@ -50,6 +50,22 @@ Implements the ARIA combobox pattern:
 
 ---
 
+## Shared Helpers
+
+Reuse these instead of writing new focus and keyboard code. Each one carries behavior that
+screen reader and keyboard users depend on.
+
+| Helper | Used by | What it guarantees |
+|---|---|---|
+| `useDropdown` (`composables/ui/useDropdown.ts`) | `MultiSelect`, `OntologyPicker`, `RangePicker` | Opens with focus in the search input. Closes on outside click and when focus leaves the container. Returns focus to the trigger on close, except for outside click and focus loss |
+| `useListKeyboardNav` (`composables/ui/useListKeyboardNav.ts`) | `MultiSelect`, `OntologyPicker` | ArrowDown from the search input moves focus to the first option. ArrowUp from the first option returns to the input. Escape closes and refocuses the trigger. Resets the active index when the list closes |
+| `SCOPE_PANEL_ID`, `scopeTabId()` (`utils/scopeTabIds.ts`) | `ScopeSelector`, `SearchForm` | One source for the ids that link each scope tab to the panel it controls (`aria-controls`, `aria-labelledby`). Writing the ids by hand in two files lets them drift apart |
+
+Both composables expect the caller to render options with `role="option"`, because arrow key
+navigation finds options by that role.
+
+---
+
 ## Testing Accessibility
 
 - Keyboard-only navigation through a full search flow as a smoke test before every PR

@@ -26,8 +26,8 @@ structured filters and request access via REMS.
 pnpm dev            # dev server
 pnpm build          # production build
 pnpm type-check     # TypeScript
-pnpm test           # vitest
-pnpm test:watch     # vitest watch mode
+pnpm test:unit            # vitest (watch mode)
+pnpm test:unit -- --run   # vitest, single run (as CI)
 pnpm lint           # Run all linters
 pnpm lint:oxlint    # Run OXLint
 pnpm lint:eslint    # Run ESLint
@@ -40,19 +40,21 @@ pnpm format:ci      # Check code format with Prettier in CI mode
 
 ## Project Structure
 
+Full annotated map: `README.md` ("Top-Level Layout" and "Project Structure").
+
 ```
+config/             # Per-service config: fields.yaml, groups.yaml, content.ts, theme.scss, meta.json
+docker/             # Dockerfile, nginx config, entrypoint
+docs/               # Architecture and design docs
 src/
-  components/
-    dynamic/        # Schema-driven field components (DynamicField + one per FilteringTerm.type)
-    filters/        # Scope UI (ScopeSelector, ObservationTypeSelector)
-    ui/             # Generic reusable components (Badge, ErrorBanner, FieldLabel, FieldInfoTooltip, DeploymentStatusBar, etc.)
-  composables/      # TanStack Query wrappers and other shared logic (e.g. useDeploymentStatus)
-  directives/       # vControl.ts — v-control directive for c-* form components
-  plugins/          # cookieConsent.ts
-  router/           # Vue Router + auth guard
-  services/         # api.ts (all API functions) + apiClient.ts / dodClient.ts (Axios instances)
+  components/       # Shared components; bigpicture/ = service-specific; dynamic/, filters/, ui/
+  composables/      # query/ (TanStack Query wrappers), ui/ (UI helpers)
+  directives/       # vControl.ts
+  plugins/          # cookieConsent.ts (text hardcoded for BigPicture)
+  router/           # shared.ts (auth guard) + <service>.ts
+  services/         # api.ts, apiClient.ts, dodClient.ts, sessionRefresh.ts, config.ts
   stores/           # Pinia: searchStore, authStore
-  types/            # beacon.ts — Beacon V2 + FilteringTerm types
-  utils/
-  views/            # HomePage, SearchPage, NotFoundPage
+  types/            # beacon.ts, config.ts, content.ts, <service>.ts
+  utils/            # Small shared helpers
+  views/            # <service>/ pages, shared/ (NotFoundPage)
 ```
