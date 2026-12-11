@@ -141,7 +141,6 @@ async function copySearch() {
                 class="col-span-3"
                 :field="field"
                 :selected="selectedObservationType"
-                :hint="scopeText?.observationHint"
                 @change="onObservationTypeChange"
               />
               <DynamicField

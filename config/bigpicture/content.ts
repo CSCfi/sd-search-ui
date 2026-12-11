@@ -58,13 +58,11 @@ export const contentConfig = {
         heading: 'Clinical search',
         description: 'Search clinical images only.',
         emptyResults: 'Start by selecting filters to search clinical images.',
-        observationHint: 'Applies to the Diagnosis filter.',
       },
       non_clinical: {
         heading: 'Non-clinical search',
         description: 'Search non-clinical images only.',
         emptyResults: 'Start by selecting filters to search non-clinical images.',
-        observationHint: 'Applies to the Finding filter.',
       },
     },
     scopeChange: {

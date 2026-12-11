@@ -26,8 +26,6 @@ export interface ScopeCopy {
   description: string
   /** Text of the results area before a search, naming the scope. */
   emptyResults: string
-  /** Helper under the observation type switch, naming the filter the switch applies to. */
-  observationHint: string
 }
 
 export interface ContentConfig {
