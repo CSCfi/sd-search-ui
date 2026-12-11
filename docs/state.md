@@ -45,6 +45,30 @@ The user searches one scope at a time. `store.datasetType` (draft) and `store.co
 
 ## Pinia — Search Store (`stores/searchStore.ts`)
 
+How filters, scope, the URL and the search query move between each other:
+
+```mermaid
+flowchart TD
+    subgraph P["Pinia searchStore"]
+        D["draftFilters<br/>datasetType"]
+        C["committedFilters<br/>committedDatasetType"]
+        S[("scopeSnapshots<br/>one per scope, in memory")]
+    end
+    U["URL query params"]
+    Q["TanStack Query<br/>search, scope, committedFilters"]
+
+    E["User edits a field"] -->|"setFilter()"| D
+    D -->|"commit()"| C
+    C -->|"syncUrl()"| U
+    C --> Q
+    T["User clicks a scope tab"] -->|"selectScope()"| S
+    S -->|"restore target scope"| D
+    S -->|"restore target scope"| C
+    U -->|"read on load"| L["Page load"]
+    L -->|"initFromUrl()"| D
+    L -->|"initFromUrl()"| C
+```
+
 ### State
 
 | Field | Type | Description |

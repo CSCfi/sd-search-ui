@@ -119,11 +119,11 @@ EVERY subagent, under ALL circumstances. No exception. No override.
 - When proposing structural or architectural changes, include an ASCII tree or diagram of the affected area.
 - When multiple valid approaches exist, present them in a comparison table (trade-offs, complexity, impact) before asking which to pursue.
 - Structure every non-trivial proposal clearly:
-    - **What** — the specific change
-    - **Why** — the problem it solves
-    - **Where** — affected file paths
-    - **Risk** — at least 1 concrete failure mode with mitigation specific to this change; 2+ for high-blast-radius changes
-    - **How** — before/after code, diff, or execution steps
+  - **What** — the specific change
+  - **Why** — the problem it solves
+  - **Where** — affected file paths
+  - **Risk** — at least 1 concrete failure mode with mitigation specific to this change; 2+ for high-blast-radius changes
+  - **How** — before/after code, diff, or execution steps
 
 <!-- Golden CLAUDE.md v1.3 -->
 
@@ -141,7 +141,9 @@ Read on demand (`docs/`). Read the matching file before working in that area:
 
 - Accessibility requirements and guidelines. Read when building or reviewing any UI component → `docs/accessibility.md`
 - Auth pattern, route guards, env variables. Read when working on authentication or protected routes → `docs/auth.md`
+- Docker image, nginx proxy rules, runtime env variables, CI/CD pipeline, GitHub secrets. Read when working on Dockerfile, nginx config, `.github/workflows/`, or deployment → `docs/deployment.md`
 - Design tokens, CSC UI setup, component API. Read when building or styling any UI component → `docs/design-system.md`
+- API vs UI ownership, UI-to-API call path, clinical vs non-clinical separation. Read first when working on scopes, search or any API call → `docs/api-and-scopes.md`
 - API endpoints, query format, response types. Read when working on API calls, services, or data fetching → `docs/endpoints.md`
 - Multi-service architecture — build/deploy per service, router, views/components, fields.yaml, theme, content. Read when adding a service or changing service-specific configuration → `docs/multi-service.md`
 - Product requirements, user stories, acceptance criteria. Read when making product or architectural decisions → `docs/prd.md`

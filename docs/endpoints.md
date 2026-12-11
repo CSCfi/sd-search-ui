@@ -23,9 +23,9 @@ and `DELETE` on `/refresh` — see `auth.md`.
 Dataset-on-Demand service (`DOD_URL`), not to the backend, and nginx adds the bearer token from the
 cookie. Called only through `dodClient` (`services/dodClient.ts`) — see `auth.md`.
 
-| Method | Path | Upstream | Body -> response |
-|---|---|---|---|
-| POST | `/dod` | `{DOD_URL}/RequestDatasetCreation` | `{ image_accessions: string[] }` -> 200 on accepted request (body ignored) |
+| Method | Path   | Upstream                           | Body -> response                                                           |
+| ------ | ------ | ---------------------------------- | -------------------------------------------------------------------------- |
+| POST   | `/dod` | `{DOD_URL}/RequestDatasetCreation` | `{ image_accessions: string[] }` -> 200 on accepted request (body ignored) |
 
 Fire-and-forget: the UI does not poll for completion; the user is told an email follows. Errors are Connect
 `{ code, message }`.
@@ -34,17 +34,17 @@ Swagger UI on the backend itself: `http://localhost:8000/docs` (dev), not proxie
 
 ## Endpoints
 
-| Method | Path | Description | Cache |
-|---|---|---|---|
-| GET | `/filtering_terms` | All filter field definitions — static list | `staleTime: Infinity` |
-| GET | `/filtering_terms/{field_id}/values` | Field values with counts | `staleTime: 4h` |
-| GET | `/filtering_terms/{field_id}/suggestions?term=xxx` | Autocomplete | `staleTime: 5min` |
-| GET | `/filtering_scopes` | Available scope definitions (`clinical` / `non_clinical`) | `staleTime: Infinity` |
-| POST | `/datasets` | Beacon V2 search — dataset-level (clinical, record granularity) | per query key |
-| POST | `/images` | Beacon V2 search — image-level (non-clinical, count granularity) | per query key |
-| GET | `/status` | Deployment/indexing status — document counts per scope | `staleTime: 5min`, `refetchInterval: 5min` |
-| POST | `/ai/filters` | AI-assisted filter interpretation; request contains `{ query, filters }`, response contains `{ interpretation, answerable, filters }` | none (mutation); 75 s client timeout |
-| GET | `/health` | Health check — backend only, not reachable through the nginx proxy | — |
+| Method | Path                                               | Description                                                                                                                                           | Cache                                      |
+| ------ | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| GET    | `/filtering_terms`                                 | All filter field definitions — static list                                                                                                            | `staleTime: Infinity`                      |
+| GET    | `/filtering_terms/{field_id}/values`               | Field values with counts                                                                                                                              | `staleTime: 4h`                            |
+| GET    | `/filtering_terms/{field_id}/suggestions?term=xxx` | Autocomplete                                                                                                                                          | `staleTime: 5min`                          |
+| GET    | `/filtering_scopes`                                | Available scope definitions (`clinical` / `non_clinical`)                                                                                             | `staleTime: Infinity`                      |
+| POST   | `/datasets`                                        | Beacon V2 search — dataset-level (clinical, record granularity)                                                                                       | per query key                              |
+| POST   | `/images`                                          | Beacon V2 search — image-level (non-clinical). Count granularity for the displayed count; record granularity only for the Dataset-on-Demand image ids | per query key (count); none (ids)          |
+| GET    | `/status`                                          | Deployment/indexing status — document counts per scope                                                                                                | `staleTime: 5min`, `refetchInterval: 5min` |
+| POST   | `/ai/filters`                                      | AI-assisted filter interpretation; request contains `{ query, filters }`, response contains `{ interpretation, answerable, filters }`                 | none (mutation); 75 s client timeout       |
+| GET    | `/health`                                          | Health check — backend only, not reachable through the nginx proxy                                                                                    | —                                          |
 
 ### POST /ai/filters — AI-assisted filter input
 
@@ -60,16 +60,34 @@ fields are not applied. Scope-specific results switch to the required clinical/n
 a response combining fields exclusive to both scopes is rejected without applying it. An
 unanswerable response leaves the draft unchanged.
 
+The backend values are converted before they reach the store (`src/utils/aiFilters.ts`):
+
+- `toStoreFilter(type, filter, values, knownLabels)` maps one backend filter to the arguments of
+  `searchStore.setFilter`, by field type. It returns `null` for a value that is invalid for the
+  field (several values on a `text` or age field, or an age that cannot be shown), and that
+  filter is not applied. `operator` and `includeDescendantTerms` from the backend are ignored.
+- For `ontology` and `ontologyOrValue` fields, `resolveConceptLabels` (`src/utils/conceptLabels.ts`)
+  turns concept ids into display labels using the field's `/filtering_terms/{id}/values` list.
+  A label already known from the current draft wins. An id with no match is its own label.
+- `normalizeAge` converts an ISO 8601 age (`P40Y`, `P2Y6M`, `P40Y-P60Y`) into the single-unit
+  `PnU-PnU` range that `RangePicker` can show. A range with one unit on both sides passes through.
+  A single value `P40Y` becomes `P40Y-P40Y`. A value with only years and months becomes months,
+  or years when both bounds are whole years. A value with any weeks or days becomes days. The
+  factors are 365 days per year, 30 per month and 7 per week, the same as the backend
+  (`opensearch/clauses.py`). Day counts can drift slightly from the backend result for that
+  reason. A lower bound above the upper bound returns `null`.
+- `deriveScope` decides the tab from the scopes of all returned fields. See `docs/state.md`.
+
 ## Filter Field Types → UI Components
 
-| `type` | Component | Fields |
-|---|---|---|
-| `text` | `<TextField>` | `dataset_title`, `dataset_description` |
-| `keyword` | `<OntologyPicker>` `:allow-free-text="true"` | `staining_target` |
-| `controlledValue` | `<MultiSelect>` | `sex`, `control_terminology`. `observation_type` is also `controlledValue` but renders as the Summary / Distinct only switch (`<ObservationTypeSelector>`) |
-| `ontology` | `<OntologyPicker>` `:allow-free-text="false"` | `anatomical_site`, `animal_species`, `animal_strain`, `specimen_type`, `block_preparation`, `diagnosis`, `finding`, `finding_severity`, `finding_chronicity`, `finding_distribution`, `finding_result_category` |
-| `ontologyOrValue` | `<OntologyPicker>` `:allow-free-text="true"` | `fixation_type`, `staining_procedure`, `staining_substance` |
-| `iso8601Range` | `<RangePicker>` | `age_at_extraction` |
+| `type`            | Component                                     | Fields                                                                                                                                                                                                          |
+| ----------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `text`            | `<TextField>`                                 | `dataset_title`, `dataset_description`                                                                                                                                                                          |
+| `keyword`         | `<OntologyPicker>` `:allow-free-text="true"`  | `staining_target`                                                                                                                                                                                               |
+| `controlledValue` | `<MultiSelect>`                               | `sex`, `control_terminology`. `observation_type` is also `controlledValue` but renders as the Summary / Distinct only switch (`<ObservationTypeSelector>`)                                                      |
+| `ontology`        | `<OntologyPicker>` `:allow-free-text="false"` | `anatomical_site`, `animal_species`, `animal_strain`, `specimen_type`, `block_preparation`, `diagnosis`, `finding`, `finding_severity`, `finding_chronicity`, `finding_distribution`, `finding_result_category` |
+| `ontologyOrValue` | `<OntologyPicker>` `:allow-free-text="true"`  | `fixation_type`, `staining_procedure`, `staining_substance`                                                                                                                                                     |
+| `iso8601Range`    | `<RangePicker>`                               | `age_at_extraction`                                                                                                                                                                                             |
 
 ## GET /filtering_terms — Response
 
@@ -112,8 +130,8 @@ unanswerable response leaves the draft unchanged.
 
 ## GET /filtering_terms/{field_id}/values — Query parameters
 
-| Param | Type | Notes |
-|---|---|---|
+| Param   | Type   | Notes                                                     |
+| ------- | ------ | --------------------------------------------------------- |
 | `scope` | string | Omit when `"all"`. Values: `"clinical"`, `"non_clinical"` |
 
 Response:
@@ -131,11 +149,11 @@ Response:
 
 ## GET /filtering_terms/{field_id}/suggestions — Query parameters
 
-| Param | Type | Notes |
-|---|---|---|
-| `term` | string | User's search string (min 2 chars before firing) |
-| `word_match` | `"true"` | Always sent |
-| `scope` | string | Omit when `"all"`. Values: `"clinical"`, `"non_clinical"` |
+| Param        | Type     | Notes                                                     |
+| ------------ | -------- | --------------------------------------------------------- |
+| `term`       | string   | User's search string (min 2 chars before firing)          |
+| `word_match` | `"true"` | Always sent                                               |
+| `scope`      | string   | Omit when `"all"`. Values: `"clinical"`, `"non_clinical"` |
 
 Response: same shape as `/values`. First call may be slow (Snowstorm cold cache) — always show loading state. `ontologyOrValue` fields return both SNOMED concepts and free-text values in the same list.
 
@@ -158,7 +176,7 @@ Response: same shape as `/values`. First call may be slow (Snowstorm cold cache)
 
 Filter logic: different fields → AND, multiple values on same field → OR. `includeDescendantTerms` is not sent — backend auto-expands SNOMED descendants. `iso8601Range` value format: `"P40Y-P50Y"`. `includeComplementary` is omitted unless the user enables the complementary-data filter.
 
-There are two API functions for the two search paths — `postQuery` (calls `/datasets`, clinical, record granularity) and `postNonClinicalQuery` (calls `/images`, always count granularity, always `non_clinical` scope).
+There are three API functions for search: `postQuery` (calls `/datasets`, clinical, record granularity), `postNonClinicalQuery` (calls `/images`, count granularity, `non_clinical` scope, for the displayed count) and `getNonClinicalImageIds` (calls `/images`, record granularity, `non_clinical` scope, only to collect image ids for the Dataset-on-Demand request). See `api-and-scopes.md` for how the two scopes are separated.
 
 ## POST /datasets — Response (record granularity)
 
@@ -221,6 +239,10 @@ There are two API functions for the two search paths — `postQuery` (calls `/da
 - Per-row "Request access" opens REMS for the primary plus any of its complements the user has
   selected. Bulk "Apply for access" opens REMS for every selected id (primaries and complements),
   deduplicated via the existing `Set`-based selection.
+- REMS URLs are built by `buildRemsUrl(accession)` in `src/utils/rems.ts`, from `VITE_REMS_URL`.
+  One id gives `<base>/apply-for?resource=<id>`. An array gives the `resource` parameter once per
+  id (`?resource=a&resource=b`), so one application can cover several datasets. A single id is not
+  URL-encoded, so ids must be URL-safe.
 - `responseSummary.numTotalResults` and the clinical count heading only ever count primaries.
 - **Complementary content column:** `resourceTypes` is a generic `string[]` at the API boundary.
   The current UI recognizes `"image"`, `"observation"`, and `"annotation"`.
@@ -228,22 +250,21 @@ There are two API functions for the two search paths — `postQuery` (calls `/da
   in a fixed order, de-duplicated; unrecognized values are dropped (never shown raw) and an empty
   result renders `Not specified`. The table column heading reads "Complementary content".
 
-
 ## POST /images — Response (count granularity)
 
-No `resultSet` — non-clinical results show only aggregate image count.
+No `resultSet` — non-clinical results show only aggregate image count. (The record-granularity call that returns `resultSet` entries with image ids is used only by `getNonClinicalImageIds` for Dataset on Demand and is never displayed.)
 
 ```ts
 {
-    meta: {
-        apiVersion: string
-        beaconId: string
-        returnedGranularity: "count"
-    }
-    responseSummary: {
-        exists: boolean
-        numTotalResults: number
-    }
+  meta: {
+    apiVersion: string
+    beaconId: string
+    returnedGranularity: 'count'
+  }
+  responseSummary: {
+    exists: boolean
+    numTotalResults: number
+  }
 }
 ```
 
@@ -251,10 +272,13 @@ No `resultSet` — non-clinical results show only aggregate image count.
 
 ```ts
 {
-    deployment: string
-    documents: { indexed: number; pending: number }
-    scopes: Record<string, { documents: { indexed: number; pending: number } }>  // keyed by scope id, e.g. "clinical" / "non_clinical"
-    last_indexed: string | null  // ISO 8601 datetime, or null
+  deployment: string
+  documents: {
+    indexed: number
+    pending: number
+  }
+  scopes: Record<string, { documents: { indexed: number; pending: number } }> // keyed by scope id, e.g. "clinical" / "non_clinical"
+  last_indexed: string | null // ISO 8601 datetime, or null
 }
 ```
 

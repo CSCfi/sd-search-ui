@@ -46,7 +46,7 @@ The router file is selected via the `@service-router` alias — it is the single
 
 ## Views and components
 
-Each service gets its own subfolder under `views/` and, where needed, under `components/` (for example `views/bigpicture/SearchView.vue`, `components/bigpicture/...`). This keeps a service's entire UI surface grouped together and scales better than a flat structure as more services and views are added.
+Each service gets its own subfolder under `views/` and, where needed, under `components/` (for example `views/bigpicture/SearchPage.vue`, `components/bigpicture/...`). This keeps a service's entire UI surface grouped together and scales better than a flat structure as more services and views are added.
 
 **Starting point for a new service:** `views/bigpicture/` and `components/bigpicture/` contain the reference implementation. Copy them to `views/<service>/` and `components/<service>/` and edit from there — there is no requirement to build from scratch. The same applies to `router/bigpicture.ts` as the starting point for a new router file.
 
@@ -128,6 +128,7 @@ The full `ContentConfig` shape (from `src/types/content.ts`):
 
 ```ts
 interface ContentConfig {
+  announcement?: AnnouncementConfig // optional, see "Announcement banner" below
   navLogo: {
     src: string
     alt: string
@@ -144,9 +145,27 @@ interface ContentConfig {
   }
   search: {
     filterHintHtml: string
+    scopeStatus: Record<'clinical' | 'non_clinical', ScopeCopy> // heading, description, emptyResults
+  }
+  aiSearch: {
+    // plain-text labels and messages of the AI input; see AiSearchInput.vue and types/content.ts
   }
 }
 ```
+
+### Announcement banner
+
+`AnnouncementBanner.vue` shows a dismissible message above the page when `content.announcement` is set. Fields are in `AnnouncementConfig` (`src/types/content.ts`).
+
+| Field | Effect |
+|---|---|
+| `id` | Identifies the announcement. Changing it shows the banner again to users who dismissed the old one |
+| `html` | Message HTML, may contain links. Rendered with `v-html`, so it must come from trusted repo config only |
+| `variant` | `'info'` (default) or `'warning'`. Only `warning` gets `role="status"` |
+| `dismissible` | Default `true`. Set `false` to remove the close button |
+| `startsAt`, `endsAt` | ISO date/time. The banner is hidden before `startsAt` and after `endsAt`. An unparsable value is ignored |
+
+The banner is active only when both `id` and `html` are non-empty. Set the whole block to `null` fields, or remove it, to hide the banner. A dismissal is stored in `localStorage` under `announcement-dismissed:<id>`. When storage is unavailable, the dismissal lasts until the page reloads.
 
 The UI is single-language at this stage; the content config does not need a locale key structure yet. If multi-language support becomes a requirement later, the content config's structure will need to be revisited.
 
