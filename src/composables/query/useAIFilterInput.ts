@@ -1,5 +1,5 @@
-import { computed, onUnmounted, ref } from 'vue'
-import { useIsMutating, useMutation, useQueryClient } from '@tanstack/vue-query'
+import { onUnmounted, ref } from 'vue'
+import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import {
   getFieldValues,
   getFilteringScopes,
@@ -22,7 +22,6 @@ import { allowedValueKeys, hasValueList, splitByAvailability } from '@/utils/sco
 const MANUAL_ACTIONS = new Set([
   'setFilter',
   'removeFilters',
-  'switchScope',
   'selectScope',
   'setDatasetType',
   'setIncludeComplementary',
@@ -30,41 +29,37 @@ const MANUAL_ACTIONS = new Set([
 ])
 
 /**
- * Removes the values of one filter that the target scope does not offer. A filter left with
- * no value is dropped (`filter: null`). `removed` lists each removed value as "Field: value".
+ * Removes the values of one filter that the target scope does not offer, without a message.
+ * A filter left with no value is dropped (`null`).
  */
 function keepAvailableValues(
   filter: StoreFilter,
   term: BeaconFilteringTerm,
   offeredValues: FieldValue[],
-): { filter: StoreFilter | null; removed: string[] } {
+): StoreFilter | null {
   const values = Array.isArray(filter.value) ? filter.value : [filter.value]
-  if (values.length === 0) return { filter, removed: [] }
+  if (values.length === 0) return filter
 
-  const { keptValues, keptLabels, removedLabels } = splitByAvailability(
+  const { keptValues, keptLabels } = splitByAvailability(
     values,
     filter.labels,
     allowedValueKeys(term, offeredValues),
   )
-  const removed = removedLabels.map((label) => `${term.label}: ${label}`)
 
-  if (keptValues.length === 0) return { filter: null, removed }
-  if (removed.length === 0) return { filter, removed }
+  if (keptValues.length === 0) return null
+  if (keptValues.length === values.length) return filter
 
   return {
-    filter: {
-      ...filter,
-      value: Array.isArray(filter.value) ? keptValues : keptValues[0]!,
-      ...(keptLabels ? { labels: keptLabels } : {}),
-    },
-    removed,
+    ...filter,
+    value: Array.isArray(filter.value) ? keptValues : keptValues[0]!,
+    ...(keptLabels ? { labels: keptLabels } : {}),
   }
 }
 
 export type AIInputState =
   | { kind: 'idle' }
   | { kind: 'loading' }
-  | { kind: 'success'; interpretation: string; switchedTo?: string; removed: string[] }
+  | { kind: 'success'; interpretation: string; switchedTo?: string }
   | { kind: 'not-understood'; interpretation: string }
   | { kind: 'mixed-scope' }
   | { kind: 'error' }
@@ -81,9 +76,6 @@ export function useAIFilterInput() {
   const queryClient = useQueryClient()
   const store = useSearchStore()
   const state = ref<AIInputState>({ kind: 'idle' })
-  // A scope change in progress also writes the draft, so the two must not run together.
-  const runningScopeChanges = useIsMutating({ mutationKey: ['scopeChange'] })
-  const isBlocked = computed(() => runningScopeChanges.value > 0)
   const mutation = useMutation({
     mutationFn: ({
       query,
@@ -119,7 +111,7 @@ export function useAIFilterInput() {
   }
 
   async function submit(text: string): Promise<boolean> {
-    if (controller || isBlocked.value) return false
+    if (controller) return false
     const current = new AbortController()
     controller = current
     state.value = { kind: 'loading' }
@@ -230,7 +222,6 @@ export function useAIFilterInput() {
 
     // A value that the target scope does not offer is dropped, like in a manual scope change.
     const available: StoreFilter[] = []
-    const removedValues: string[] = []
     for (const filter of mapped) {
       const offeredValues = valuesByField.get(filter.id)
       if (!offeredValues) {
@@ -238,8 +229,7 @@ export function useAIFilterInput() {
         continue
       }
       const result = keepAvailableValues(filter, terms.get(filter.id)!, offeredValues)
-      if (result.filter) available.push(result.filter)
-      removedValues.push(...result.removed)
+      if (result) available.push(result)
     }
     if (available.length === 0 && mapped.length > 0) {
       state.value = { kind: 'not-understood', interpretation: response.interpretation }
@@ -249,15 +239,14 @@ export function useAIFilterInput() {
     // Last point of no return: a cancel during the lookups above must change nothing.
     if (signal.aborted) return false
 
-    let removedFields: string[] = []
     let switchedTo: string | undefined
     applying = true
     try {
       // Tab first, so the fields exist in the form before their values are written.
+      // The switch resets the draft. Shared filters that the backend returns, such as a sex
+      // filter from the old draft, are written back below, so the AI decides what carries over.
       if (decision.kind === 'switch') {
-        removedFields = store
-          .switchScope(decision.scope, fieldScopes)
-          .map((id) => terms.get(id)?.label ?? id)
+        store.selectScope(decision.scope)
         switchedTo = scopes.find((s) => s.id === decision.scope)?.label ?? decision.scope
       }
       // The response is the complete set: a shown field that is absent from it is cleared.
@@ -276,11 +265,10 @@ export function useAIFilterInput() {
     state.value = {
       kind: 'success',
       interpretation: response.interpretation,
-      removed: [...removedFields, ...removedValues],
       ...(switchedTo !== undefined ? { switchedTo } : {}),
     }
     return true
   }
 
-  return { state, isBlocked, submit, cancel, dismiss }
+  return { state, submit, cancel, dismiss }
 }

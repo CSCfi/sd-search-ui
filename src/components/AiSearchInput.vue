@@ -9,14 +9,12 @@ const MAX_LENGTH = 300
 const COUNTER_THRESHOLD = 250
 
 const { aiSearch: copy } = useContentConfig()
-const { state, isBlocked, submit, cancel, dismiss } = useAIFilterInput()
+const { state, submit, cancel, dismiss } = useAIFilterInput()
 
 const text = ref('')
 
 const isLoading = computed(() => state.value.kind === 'loading')
-const canApply = computed(
-  () => text.value.trim().length > 0 && !isLoading.value && !isBlocked.value,
-)
+const canApply = computed(() => text.value.trim().length > 0 && !isLoading.value)
 const showCounter = computed(() => text.value.length >= COUNTER_THRESHOLD)
 
 // Error and mixed scope are problems the user must notice (role="alert"); the rest is
@@ -27,10 +25,9 @@ const message = computed(() => {
   const s = state.value
   switch (s.kind) {
     case 'success': {
-      const notes = [
-        s.switchedTo ? copy.switchedNote.replace('{tab}', s.switchedTo) : '',
-        s.removed.length > 0 ? copy.removedNote.replace('{fields}', s.removed.join(', ')) : '',
-      ].filter(Boolean)
+      const notes = [s.switchedTo ? copy.switchedNote.replace('{tab}', s.switchedTo) : ''].filter(
+        Boolean,
+      )
       return { text: s.interpretation, notes }
     }
     case 'not-understood':

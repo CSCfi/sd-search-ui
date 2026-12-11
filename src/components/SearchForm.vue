@@ -126,7 +126,6 @@ async function copySearch() {
           <h2 class="frame-heading">{{ scopeText.heading }}</h2>
           <p class="frame-description">{{ scopeText.description }}</p>
         </template>
-        <slot name="scope-status" />
         <div
           v-for="group in visibleGroups"
           :key="group.id"

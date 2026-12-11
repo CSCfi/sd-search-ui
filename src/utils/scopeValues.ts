@@ -30,7 +30,6 @@ export function allowedValueKeys(term: BeaconFilteringTerm, values: FieldValue[]
  * Splits the values of one filter into those a scope offers and those it does not.
  * `keptLabels` stays parallel to `keptValues`. It is undefined when the filter has no
  * labels or its labels do not line up with its values.
- * `removedLabels` holds the label of each removed value, or the value itself without a label.
  */
 export function splitByAvailability(
   values: string[],
@@ -40,17 +39,12 @@ export function splitByAvailability(
   const parallelLabels = labels?.length === values.length ? labels : undefined
   const keptValues: string[] = []
   const keptLabels: string[] = []
-  const removedLabels: string[] = []
 
   values.forEach((value, index) => {
-    const displayName = parallelLabels?.[index] ?? value
-    if (allowedKeys.has(value)) {
-      keptValues.push(value)
-      keptLabels.push(displayName)
-    } else {
-      removedLabels.push(displayName)
-    }
+    if (!allowedKeys.has(value)) return
+    keptValues.push(value)
+    keptLabels.push(parallelLabels?.[index] ?? value)
   })
 
-  return { keptValues, keptLabels: parallelLabels ? keptLabels : undefined, removedLabels }
+  return { keptValues, keptLabels: parallelLabels ? keptLabels : undefined }
 }

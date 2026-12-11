@@ -4,7 +4,6 @@ import DeploymentStatusBar from '@/components/ui/DeploymentStatusBar.vue'
 import SearchForm from '@/components/SearchForm.vue'
 import AiSearchInput from '@/components/AiSearchInput.vue'
 import ScopeSelector from '@/components/filters/ScopeSelector.vue'
-import ScopeStatus from '@/components/filters/ScopeStatus.vue'
 import ResultsBanner from '@/components/ResultsBanner.vue'
 import ResultsTable from '@/components/bigpicture/ResultsTable.vue'
 import NonClinicalResults from '@/components/bigpicture/NonClinicalResults.vue'
@@ -62,9 +61,6 @@ if (parsed.length > 0) {
             </template>
             <template #scope-selector>
               <ScopeSelector />
-            </template>
-            <template #scope-status>
-              <ScopeStatus />
             </template>
           </SearchForm>
         </div>

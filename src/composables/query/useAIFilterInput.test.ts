@@ -10,7 +10,6 @@ import {
   interpretFilters,
 } from '@/services/api'
 import { useAIFilterInput } from '@/composables/query/useAIFilterInput'
-import { useScopeChange } from '@/composables/ui/useScopeChange'
 import { useSearchStore } from '@/stores/searchStore'
 import type {
   AIInterpretation,
@@ -115,7 +114,6 @@ describe('useAIFilterInput', () => {
     expect(api.state.value).toEqual({
       kind: 'success',
       interpretation: 'Male, age 18 to 30',
-      removed: [],
     })
   })
 
@@ -227,6 +225,7 @@ describe('useAIFilterInput', () => {
   })
 
   it('prefers the label on the draft for an already selected concept id', async () => {
+    store.resetScope('clinical')
     store.setFilter('diagnosis', ['68453008'], ['Carcinoma (draft label)'], true)
     respond('Same', [aiFilter('diagnosis', ['68453008'])])
     const { api } = setup()
@@ -302,21 +301,20 @@ describe('useAIFilterInput', () => {
   it('switches to the single scope of the returned fields before writing filters', async () => {
     store.setFilter('diagnosis', ['68453008'])
     respond('Finding', [aiFilter('finding', ['68453008'])])
-    const switchScope = vi.spyOn(store, 'switchScope')
+    const selectScope = vi.spyOn(store, 'selectScope')
     const setFilter = vi.spyOn(store, 'setFilter')
     const { api } = setup()
 
     await api.submit('finding')
 
     expect(store.datasetType).toBe('non_clinical')
-    expect(switchScope.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(selectScope.mock.invocationCallOrder[0]).toBeLessThan(
       setFilter.mock.invocationCallOrder.at(-1)!,
     )
     expect(api.state.value).toEqual({
       kind: 'success',
       interpretation: 'Finding',
       switchedTo: 'Non-clinical',
-      removed: ['Diagnosis'],
     })
     expect(store.committedDatasetType).toBe('non_clinical')
   })
@@ -345,7 +343,7 @@ describe('useAIFilterInput', () => {
     expect(getFieldValues).not.toHaveBeenCalled()
   })
 
-  it('drops values the scope does not offer and lists them as removed', async () => {
+  it('drops values the scope does not offer without a message', async () => {
     store.resetScope('clinical')
     respond('Carcinoma', [
       aiFilter('diagnosis', ['68453008', '111']),
@@ -361,7 +359,6 @@ describe('useAIFilterInput', () => {
     expect(api.state.value).toEqual({
       kind: 'success',
       interpretation: 'Carcinoma',
-      removed: ['Diagnosis: 111', 'Sex: Unknown'],
     })
   })
 
@@ -388,40 +385,47 @@ describe('useAIFilterInput', () => {
     expect(store.draftFilters).toEqual([])
   })
 
-  it('switches the scope without the manual scope-change action', async () => {
+  it('resets the draft on a scope switch and applies only the returned filters', async () => {
     store.setFilter('diagnosis', ['68453008'])
     respond('Finding', [aiFilter('finding', ['68453008'])])
-    const selectScope = vi.spyOn(store, 'selectScope')
     const { api } = setup()
     await api.submit('finding')
-    expect(selectScope).not.toHaveBeenCalled()
+    expect(store.draftFilters.map((f) => f.id)).toEqual(['finding'])
     expect(store.committedFilters.map((f) => f.id)).toEqual(['finding'])
   })
 
-  it('blocks submit while a scope change is pending', async () => {
+  it('adds a shared filter back in the new scope when the AI returns it', async () => {
     store.resetScope('clinical')
-    store.setFilter('sex', ['Male'])
-    vi.mocked(getFieldValues).mockReturnValue(new Promise(() => {}))
-    respond('Male', [aiFilter('sex', 'Male')])
+    store.setFilter('sex', 'Male')
+    respond('Finding in males', [aiFilter('sex', 'Male'), aiFilter('finding', ['68453008'])])
+    const { api } = setup()
+    await api.submit('finding')
+    expect(store.datasetType).toBe('non_clinical')
+    expect(store.draftFilters.map((f) => [f.id, f.value])).toEqual([
+      ['sex', 'Male'],
+      ['finding', ['68453008']],
+    ])
+  })
 
-    let ai!: ReturnType<typeof useAIFilterInput>
-    let scopeChange!: ReturnType<typeof useScopeChange>
-    const Host = defineComponent({
-      setup() {
-        ai = useAIFilterInput()
-        scopeChange = useScopeChange()
-        return () => null
-      },
-    })
-    mount(Host, { global: { plugins: [[VueQueryPlugin, { queryClient: new QueryClient() }]] } })
+  it('drops a shared draft filter on a scope switch when the AI does not return it', async () => {
+    store.resetScope('clinical')
+    store.setFilter('sex', 'Male')
+    respond('Finding', [aiFilter('finding', ['68453008'])])
+    const { api } = setup()
+    await api.submit('finding')
+    expect(store.draftFilters.map((f) => f.id)).toEqual(['finding'])
+  })
 
-    expect(ai.isBlocked.value).toBe(false)
-    void scopeChange.changeScope('non_clinical')
-    await flushPromises()
-    expect(ai.isBlocked.value).toBe(true)
-
-    expect(await ai.submit('male')).toBe(false)
-    expect(interpretFilters).not.toHaveBeenCalled()
+  it('keeps a shared filter whose value the instruction changed on a scope switch', async () => {
+    store.resetScope('clinical')
+    store.setFilter('sex', 'Male')
+    respond('Finding in females', [aiFilter('sex', 'Female'), aiFilter('finding', ['68453008'])])
+    const { api } = setup()
+    await api.submit('finding in females')
+    expect(store.draftFilters.map((f) => [f.id, f.value])).toEqual([
+      ['sex', 'Female'],
+      ['finding', ['68453008']],
+    ])
   })
 
   it('keeps the active tab when only shared fields are returned', async () => {
