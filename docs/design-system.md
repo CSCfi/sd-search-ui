@@ -1,8 +1,3 @@
----
-description: Design system, brand colors, typography, CSS variables, icons, CSC UI setup. Read when building or styling any UI component.
-alwaysApply: false
----
-
 # CSC Discovery — Design System
 
 ## Brand Colors

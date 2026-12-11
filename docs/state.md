@@ -1,8 +1,3 @@
----
-description: Pinia vs TanStack Query rules, caching strategy. Read when working on state management or data fetching.
-alwaysApply: false
----
-
 # CSC Discovery — State Management
 
 ## Ownership Rules

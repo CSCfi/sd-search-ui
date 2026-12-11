@@ -1,8 +1,3 @@
----
-description: Project overview, stack, commands. Read for any task in this project.
-alwaysApply: true
----
-
 # CSC Discovery — Project
 
 ## Overview

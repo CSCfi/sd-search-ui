@@ -1,8 +1,3 @@
----
-description: Multi-service architecture — how services are built, deployed, and configured (router, views/components, fields.yaml, theme, content). Read when adding a new service or working on service-specific configuration.
-alwaysApply: false
----
-
 # Multi-Service Architecture for sd-search-ui
 
 ## Purpose

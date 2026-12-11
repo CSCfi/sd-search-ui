@@ -1,8 +1,3 @@
----
-description: Accessibility requirements and implementation guidelines (WCAG 2.1 AA). Read when building or reviewing any UI component.
-alwaysApply: false
----
-
 # CSC Discovery — Accessibility
 
 ## Target

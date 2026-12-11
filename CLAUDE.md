@@ -131,13 +131,19 @@ EVERY subagent, under ALL circumstances. No exception. No override.
 
 ## Rules Index
 
-- Accessibility requirements and guidelines → `accessibility.md`
-- Auth pattern, route guards, env variables → `auth.md`
-- Design tokens, CSC UI setup, component API → `design-system.md`
-- API endpoints, query format, response types → `endpoints.md`
-- Code comment style → `comments.md`
-- Multi-service architecture — build/deploy per service, router, views/components, fields.yaml, theme, content → `multi-service.md`
-- Product requirements, user stories, acceptance criteria → `prd.md`
-- Project overview, stack, commands → `project.md`
-- Pinia vs TanStack Query, caching rules → `state.md`
-- Testing rules, critical edge cases, test data → `testing.md`
+Always loaded (`.claude/rules/`):
+
+- Code comment style → `.claude/rules/comments.md`
+- Project overview, stack, commands → `.claude/rules/project.md`
+- Auth invariants, loaded when auth files are touched (`paths:` scoped) → `.claude/rules/auth.md`
+
+Read on demand (`docs/`). Read the matching file before working in that area:
+
+- Accessibility requirements and guidelines. Read when building or reviewing any UI component → `docs/accessibility.md`
+- Auth pattern, route guards, env variables. Read when working on authentication or protected routes → `docs/auth.md`
+- Design tokens, CSC UI setup, component API. Read when building or styling any UI component → `docs/design-system.md`
+- API endpoints, query format, response types. Read when working on API calls, services, or data fetching → `docs/endpoints.md`
+- Multi-service architecture — build/deploy per service, router, views/components, fields.yaml, theme, content. Read when adding a service or changing service-specific configuration → `docs/multi-service.md`
+- Product requirements, user stories, acceptance criteria. Read when making product or architectural decisions → `docs/prd.md`
+- Pinia vs TanStack Query, caching rules. Read when working on state management or data fetching → `docs/state.md`
+- Testing rules, critical edge cases, test data. Read when writing or reviewing tests → `docs/testing.md`

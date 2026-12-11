@@ -4,7 +4,7 @@ import type { ApiError } from '@/services/apiClient.ts'
 
 // Dataset on Demand calls go through this app's own origin. nginx (`/dod`) adds
 // `Authorization: Bearer` from the httponly access_token cookie, so the frontend never holds a
-// token. See auth.md.
+// token. See docs/auth.md.
 const dodClient = axios.create({
   baseURL: '/dod',
   withCredentials: true,
