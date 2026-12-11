@@ -47,10 +47,11 @@ const scopeText = computed(() => {
   return scopeId === 'clinical' || scopeId === 'non_clinical' ? search.scopeStatus[scopeId] : null
 })
 
-// 'all' is never selected by the user. It is only the value before the default scope is set,
-// and shows every field for that moment.
+// 'all' is never selected by the user. It is only the value before ScopeSelector sets the
+// default scope. No field is shown for that moment: a field that mounts under 'all' would
+// request its values with the default scope and get a 400 if it belongs to the other scope.
 const isInSelectedScope = (field: BeaconFilteringTerm) =>
-  store.datasetType === 'all' || field.scopes.includes(store.datasetType)
+  store.datasetType !== 'all' && field.scopes.includes(store.datasetType)
 
 // Groups with the fields of the selected scope. A group left with no field is not shown.
 const visibleGroups = computed(() =>
