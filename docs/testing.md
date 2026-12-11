@@ -1,8 +1,3 @@
----
-description: Testing strategy, priorities, manual checklist. Read when writing or reviewing tests.
-alwaysApply: false
----
-
 # CSC Discovery — Testing Strategy
 
 ## Philosophy

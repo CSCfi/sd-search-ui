@@ -1,8 +1,3 @@
----
-description: Product requirements, user journey, scope. Read when making product or architectural decisions.
-alwaysApply: false
----
-
 # CSC Discovery — Product Requirements Document
 
 ## Problem
