@@ -26,8 +26,6 @@ export interface ScopeCopy {
   description: string
   /** Text of the results area before a search, naming the scope. */
   emptyResults: string
-  /** Helper under the observation type switch, naming the filter the switch applies to. */
-  observationHint: string
 }
 
 export interface ContentConfig {
@@ -50,20 +48,8 @@ export interface ContentConfig {
     filterHintHtml: string
     /** Texts that name the selected scope, keyed by the scope id. */
     scopeStatus: Record<'clinical' | 'non_clinical', ScopeCopy>
-    /**
-     * Messages of the status slot in the scope frame. Plain text. `{scope}` is replaced by the
-     * lowercase scope label, `{count}` by the number of removed selections and `{list}` by the
-     * removed fields and values.
-     */
-    scopeChange: {
-      pending: string
-      failed: string
-      removedFull: string
-      removedCollapsed: string
-      showDetails: string
-      hideDetails: string
-      dismissLabel: string
-    }
+    /** Read by screen readers after a tab click, after the scope description. */
+    scopeReset: string
   }
   /** Plain text only. `{tab}` and `{fields}` are replaced in the two note strings. */
   aiSearch: {
@@ -77,7 +63,6 @@ export interface ContentConfig {
     dismissLabel: string
     loading: string
     switchedNote: string
-    removedNote: string
     notUnderstood: string
     mixedScope: string
     error: string

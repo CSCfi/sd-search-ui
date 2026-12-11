@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { ref } from 'vue'
+import { router } from '@service-router'
 import { useSearchStore, type DatasetType } from '@/stores/searchStore'
 import type { BeaconFilteringScope } from '@/types/beacon'
 import type { FieldsConfig } from '@/services/config'
@@ -23,13 +24,6 @@ vi.mock('@/composables/query/useFilteringScopes', () => ({
 
 vi.mock('@/composables/ui/useFieldScopes', () => ({
   useFieldScopes: () => ({ data: ref(FIELD_SCOPES) }),
-}))
-
-const changeScope = vi.hoisted(() => vi.fn<(scope: string) => Promise<unknown>>())
-const isPending = ref(false)
-
-vi.mock('@/composables/ui/useScopeChange', () => ({
-  useScopeChange: () => ({ changeScope, isPending }),
 }))
 
 const mockFieldsConfig = vi.hoisted((): FieldsConfig => ({
@@ -58,23 +52,13 @@ describe('ScopeSelector — tablist', () => {
     setActivePinia(pinia)
     useSearchStore().resetScope('clinical')
     mockFieldsConfig.hidden_scopes = []
-    changeScope.mockReset()
-    changeScope.mockResolvedValue({ removedFilters: [], removedValues: [] })
-    isPending.value = false
+    vi.spyOn(router, 'replace').mockResolvedValue(undefined)
   })
 
   it('renders one tab per visible scope inside a labelled tablist', () => {
     const wrapper = mountSelector()
     expect(wrapper.find('[role="tablist"]').attributes('aria-label')).toBe('Dataset type')
     expect(tabs(wrapper).map((tab) => tab.text())).toEqual(['Clinical', 'Non-clinical'])
-  })
-
-  it('does not mark any tab disabled or busy while no change runs', () => {
-    const wrapper = mountSelector()
-    for (const tab of tabs(wrapper)) {
-      expect(tab.attributes('aria-disabled')).toBeUndefined()
-      expect(tab.attributes('aria-busy')).toBeUndefined()
-    }
   })
 
   it('marks the selected tab and gives only that tab a tab stop', () => {
@@ -98,7 +82,6 @@ describe('ScopeSelector — tablist', () => {
     const wrapper = mountSelector()
     await tabs(wrapper)[0]!.trigger('keydown', { key: 'ArrowRight' })
     expect(document.activeElement).toBe(tabs(wrapper)[1]!.element)
-    expect(changeScope).not.toHaveBeenCalled()
     expect(useSearchStore().datasetType).toBe('clinical')
 
     await tabs(wrapper)[1]!.trigger('keydown', { key: 'ArrowRight' })
@@ -110,47 +93,33 @@ describe('ScopeSelector — tablist', () => {
     expect(document.activeElement).toBe(tabs(wrapper)[0]!.element)
   })
 
-  it('switches the scope when a tab is activated', async () => {
+  it('switches the scope and resets every filter when a tab is activated', async () => {
+    const store = useSearchStore()
+    store.setFilter('sex', 'Female')
+    store.setFilter('diagnosis', ['1'])
+    store.commit()
     const wrapper = mountSelector()
     await tabs(wrapper)[1]!.trigger('click')
-    expect(changeScope).toHaveBeenCalledWith('non_clinical')
+    expect(store.datasetType).toBe('non_clinical')
+    expect(store.draftFilters).toEqual([])
+    expect(store.committedFilters).toEqual([])
   })
 
-  it('does nothing when the selected tab is activated again', async () => {
+  it('keeps the filters when the selected tab is activated again', async () => {
+    const store = useSearchStore()
+    store.setFilter('sex', 'Female')
     const wrapper = mountSelector()
     await tabs(wrapper)[0]!.trigger('click')
-    expect(changeScope).not.toHaveBeenCalled()
+    expect(store.draftFilters).toHaveLength(1)
   })
 
-  it('marks the clicked tab busy while the change runs, and ignores clicks meanwhile', async () => {
-    let finish!: () => void
-    changeScope.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)))
+  it('announces the scope description and the reset after a tab click', async () => {
     const wrapper = mountSelector()
+    expect(wrapper.find('[role="status"]').text()).toBe('')
     await tabs(wrapper)[1]!.trigger('click')
-    isPending.value = true
-    await wrapper.vm.$nextTick()
-
-    expect(tabs(wrapper)[1]!.attributes('aria-busy')).toBe('true')
-    expect(tabs(wrapper)[0]!.attributes('aria-busy')).toBeUndefined()
-    expect(tabs(wrapper)[0]!.attributes('aria-selected')).toBe('true')
-    expect(tabs(wrapper)[1]!.attributes('aria-disabled')).toBe('true')
-
-    await tabs(wrapper)[0]!.trigger('click')
-    expect(changeScope).toHaveBeenCalledTimes(1)
-
-    isPending.value = false
-    finish()
-    await flushPromises()
-    expect(tabs(wrapper)[1]!.attributes('aria-busy')).toBeUndefined()
-  })
-
-  it('stays on the previous scope without an unhandled rejection when the change fails', async () => {
-    changeScope.mockRejectedValue(new Error('lookup failed'))
-    const wrapper = mountSelector()
-    await tabs(wrapper)[1]!.trigger('click')
-    await flushPromises()
-    expect(useSearchStore().datasetType).toBe('clinical')
-    expect(tabs(wrapper)[1]!.attributes('aria-busy')).toBeUndefined()
+    expect(wrapper.find('[role="status"]').text()).toBe(
+      'Search non-clinical images only. Filters were reset.',
+    )
   })
 
   it('renders no tabs when only one scope is visible', () => {

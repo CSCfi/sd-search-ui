@@ -10,12 +10,10 @@ const hoisted = vi.hoisted(() => ({
   dismiss: vi.fn<() => void>(),
 }))
 let state: Ref<AIInputState>
-let isBlocked: Ref<boolean>
 
 vi.mock('@/composables/query/useAIFilterInput', () => ({
   useAIFilterInput: () => ({
     state,
-    isBlocked,
     submit: hoisted.submit,
     cancel: hoisted.cancel,
     dismiss: hoisted.dismiss,
@@ -34,7 +32,6 @@ describe('AiSearchInput', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     state = ref<AIInputState>({ kind: 'idle' })
-    isBlocked = ref(false)
     hoisted.submit.mockResolvedValue(true)
   })
 
@@ -47,15 +44,6 @@ describe('AiSearchInput', () => {
     expect(disabled()).toBe('true')
     await type(w, 'male')
     expect(disabled()).toBe('false')
-  })
-
-  it('disables Apply and does not submit while a scope change is running', async () => {
-    isBlocked.value = true
-    const w = mountInput()
-    await type(w, 'male')
-    expect(w.find('.btn-apply').attributes('disabled')).toBe('true')
-    await w.find('input').trigger('keydown.enter')
-    expect(hoisted.submit).not.toHaveBeenCalled()
   })
 
   it('submits the trimmed text on Apply and on Enter', async () => {
@@ -120,17 +108,15 @@ describe('AiSearchInput', () => {
     expect(hoisted.cancel).toHaveBeenCalledTimes(1)
   })
 
-  it('shows the interpretation, the tab switch and removed filters on success', () => {
+  it('shows the interpretation and the tab switch on success', () => {
     state.value = {
       kind: 'success',
       interpretation: 'Finding in non-clinical data',
       switchedTo: 'Non-clinical',
-      removed: ['Diagnosis'],
     }
     const text = mountInput().find('.status').text()
     expect(text).toContain('Finding in non-clinical data')
     expect(text).toContain('Switched to Non-clinical.')
-    expect(text).toContain('Diagnosis')
   })
 
   it('shows the interpretation with a hint when the text was not understood', () => {

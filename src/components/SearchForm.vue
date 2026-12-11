@@ -126,7 +126,6 @@ async function copySearch() {
           <h2 class="frame-heading">{{ scopeText.heading }}</h2>
           <p class="frame-description">{{ scopeText.description }}</p>
         </template>
-        <slot name="scope-status" />
         <div
           v-for="group in visibleGroups"
           :key="group.id"
@@ -141,7 +140,6 @@ async function copySearch() {
                 class="col-span-3"
                 :field="field"
                 :selected="selectedObservationType"
-                :hint="scopeText?.observationHint"
                 @change="onObservationTypeChange"
               />
               <DynamicField

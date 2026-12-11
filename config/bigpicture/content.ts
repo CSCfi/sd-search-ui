@@ -58,25 +58,14 @@ export const contentConfig = {
         heading: 'Clinical search',
         description: 'Search clinical images only.',
         emptyResults: 'Start by selecting filters to search clinical images.',
-        observationHint: 'Applies to the Diagnosis filter.',
       },
       non_clinical: {
         heading: 'Non-clinical search',
         description: 'Search non-clinical images only.',
         emptyResults: 'Start by selecting filters to search non-clinical images.',
-        observationHint: 'Applies to the Finding filter.',
       },
     },
-    scopeChange: {
-      pending: 'Checking your selections for {scope} images...',
-      failed: 'Could not check your selections for {scope} images. Try again.',
-      removedFull: 'Removed because they are not available for {scope} images: {list}.',
-      removedCollapsed:
-        'Removed {count} selections that are not available for {scope} images: {list}.',
-      showDetails: 'Show details',
-      hideDetails: 'Hide details',
-      dismissLabel: 'Dismiss notice',
-    },
+    scopeReset: 'Filters were reset.',
   },
   aiSearch: {
     label: 'Describe your search',
@@ -89,7 +78,6 @@ export const contentConfig = {
     dismissLabel: 'Dismiss message',
     loading: 'Interpreting your search…',
     switchedNote: 'Switched to {tab}.',
-    removedNote: 'Removed filters that are not available there: {fields}.',
     notUnderstood:
       'Could not turn this into filters. Try naming a field, for example sex, age or anatomical site.',
     mixedScope:

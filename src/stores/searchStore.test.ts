@@ -147,58 +147,6 @@ describe('searchStore — datasetType scope', () => {
   })
 })
 
-describe('searchStore — switchScope', () => {
-  const fieldScopes = new Map([
-    ['sex', ['clinical', 'non_clinical']],
-    ['diagnosis', ['clinical']],
-    ['finding', ['non_clinical']],
-  ])
-
-  beforeEach(() => {
-    setActivePinia(createPinia())
-  })
-
-  it('sets the draft tab and returns the dropped field ids', () => {
-    const store = useSearchStore()
-    store.setFilter('sex', 'Female')
-    store.setFilter('diagnosis', ['1'])
-    const dropped = store.switchScope('non_clinical', fieldScopes)
-    expect(store.datasetType).toBe('non_clinical')
-    expect(dropped).toEqual(['diagnosis'])
-    expect(store.draftFilters.map((f) => f.id)).toEqual(['sex'])
-  })
-
-  it('keeps filters for ids that are not in the field-scope map', () => {
-    const store = useSearchStore()
-    store.setFilter('observation_type', 'confirmed')
-    expect(store.switchScope('clinical', fieldScopes)).toEqual([])
-    expect(store.draftFilters).toHaveLength(1)
-  })
-
-  it('drops nothing when switching to all', () => {
-    const store = useSearchStore()
-    store.setFilter('diagnosis', ['1'])
-    expect(store.switchScope('all', fieldScopes)).toEqual([])
-    expect(store.draftFilters).toHaveLength(1)
-  })
-
-  it('drops nothing when the field-scope map is not loaded yet', () => {
-    const store = useSearchStore()
-    store.setFilter('diagnosis', ['1'])
-    expect(store.switchScope('non_clinical')).toEqual([])
-    expect(store.datasetType).toBe('non_clinical')
-  })
-
-  it('does not touch committed filters or the committed tab', () => {
-    const store = useSearchStore()
-    store.setFilter('diagnosis', ['1'])
-    store.commit()
-    store.switchScope('non_clinical', fieldScopes)
-    expect(store.committedFilters.map((f) => f.id)).toEqual(['diagnosis'])
-    expect(store.committedDatasetType).toBe('all')
-  })
-})
-
 describe('searchStore — removeFilters', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -303,14 +251,6 @@ describe('searchStore — resetScope', () => {
 })
 
 describe('searchStore — selectScope', () => {
-  const fieldScopes = new Map([
-    ['sex', ['clinical', 'non_clinical']],
-    ['anatomical_site', ['clinical', 'non_clinical']],
-    ['age_at_extraction', ['clinical', 'non_clinical']],
-    ['diagnosis', ['clinical']],
-    ['finding', ['non_clinical']],
-  ])
-
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.spyOn(router, 'replace').mockResolvedValue(undefined)
@@ -329,114 +269,37 @@ describe('searchStore — selectScope', () => {
     return store
   }
 
-  it('switches the scope and drops filters of the other scope', () => {
+  it('sets the scope and removes every draft filter, shared fields included', () => {
     const store = committedClinicalSearch()
-    const change = store.selectScope('non_clinical', fieldScopes)
+    store.selectScope('non_clinical')
     expect(store.datasetType).toBe('non_clinical')
-    expect(change.removedFilters).toEqual(['diagnosis'])
-    expect(store.draftFilters.map((f) => f.id)).toEqual(['sex'])
+    expect(store.draftFilters).toEqual([])
   })
 
   it('clears committed filters and sets the committed scope together', () => {
     const store = committedClinicalSearch()
-    store.selectScope('non_clinical', fieldScopes)
+    store.selectScope('non_clinical')
     expect(store.committedFilters).toEqual([])
     expect(store.hasCommittedFilters).toBe(false)
     expect(store.committedDatasetType).toBe('non_clinical')
   })
 
-  it('resets the committed complementary flag but keeps the draft toggle', () => {
+  it('resets both the draft and the committed complementary toggle', () => {
     const original = fieldsConfig.complementary
     fieldsConfig.complementary = true
     const store = committedClinicalSearch()
     store.setIncludeComplementary(true)
     store.commit()
-    store.selectScope('non_clinical', fieldScopes)
+    store.selectScope('non_clinical')
     expect(store.committedIncludeComplementary).toBe(false)
-    expect(store.includeComplementary).toBe(true)
+    expect(store.includeComplementary).toBe(false)
     fieldsConfig.complementary = original
   })
 
   it('rewrites the URL to only the tab', () => {
     const store = committedClinicalSearch()
-    store.selectScope('non_clinical', fieldScopes)
+    store.selectScope('non_clinical')
     expect(router.replace).toHaveBeenLastCalledWith({ query: { tab: 'non_clinical' } })
-  })
-
-  it('removes values the new scope does not offer and keeps the rest', () => {
-    const store = useSearchStore()
-    store.setFilter('anatomical_site', ['10', '20', '30'], ['Lung', 'Kidney', 'Liver'], true)
-    const change = store.selectScope(
-      'non_clinical',
-      fieldScopes,
-      new Map([['anatomical_site', new Set(['20'])]]),
-    )
-    expect(store.draftFilters).toEqual([
-      {
-        id: 'anatomical_site',
-        value: ['20'],
-        label: ['Kidney'],
-        operator: '=',
-        includeDescendantTerms: true,
-      },
-    ])
-    expect(change.removedValues).toEqual([
-      { fieldId: 'anatomical_site', labels: ['Lung', 'Liver'] },
-    ])
-  })
-
-  it('reports the raw value when a removed value has no label', () => {
-    const store = useSearchStore()
-    store.setFilter('anatomical_site', ['10', '20'])
-    const change = store.selectScope(
-      'non_clinical',
-      fieldScopes,
-      new Map([['anatomical_site', new Set(['20'])]]),
-    )
-    expect(change.removedValues).toEqual([{ fieldId: 'anatomical_site', labels: ['10'] }])
-    expect(store.draftFilters[0]?.label).toBeUndefined()
-  })
-
-  it('checks a single string value the same way as an array', () => {
-    const store = useSearchStore()
-    store.setFilter('sex', 'Female')
-    store.setFilter('staining_target', 'CD3')
-    const change = store.selectScope(
-      'non_clinical',
-      fieldScopes,
-      new Map([
-        ['sex', new Set(['Female'])],
-        ['staining_target', new Set(['CD20'])],
-      ]),
-    )
-    expect(store.draftFilters.map((filter) => [filter.id, filter.value])).toEqual([
-      ['sex', 'Female'],
-    ])
-    expect(change.removedValues).toEqual([{ fieldId: 'staining_target', labels: ['CD3'] }])
-  })
-
-  it('removes a field whose values are all unavailable', () => {
-    const store = useSearchStore()
-    store.setFilter('anatomical_site', ['10'], ['Lung'])
-    const change = store.selectScope(
-      'non_clinical',
-      fieldScopes,
-      new Map([['anatomical_site', new Set<string>()]]),
-    )
-    expect(store.draftFilters).toEqual([])
-    expect(change.removedValues).toEqual([{ fieldId: 'anatomical_site', labels: ['Lung'] }])
-  })
-
-  it('leaves text and age fields alone when they have no allowed-values entry', () => {
-    const store = useSearchStore()
-    store.setFilter('age_at_extraction', 'P40Y-P50Y')
-    store.setFilter('dataset_description', 'lung')
-    const change = store.selectScope('non_clinical', fieldScopes, new Map())
-    expect(store.draftFilters.map((f) => f.id)).toEqual([
-      'age_at_extraction',
-      'dataset_description',
-    ])
-    expect(change).toEqual({ removedFilters: [], removedValues: [] })
   })
 })
 

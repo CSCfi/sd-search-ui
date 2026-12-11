@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
-import { Check, Loader } from '@lucide/vue'
+import { Check } from '@lucide/vue'
 import { useFilteringScopes } from '@/composables/query/useFilteringScopes'
 import { useFieldScopes } from '@/composables/ui/useFieldScopes'
-import { useScopeChange } from '@/composables/ui/useScopeChange'
+import { useContentConfig } from '@/composables/ui/useContentConfig'
 import { fieldsConfig } from '@/services/config'
 import { useSearchStore, type DatasetType } from '@/stores/searchStore'
 import { deriveScope } from '@/utils/aiFilters'
@@ -12,7 +12,7 @@ import { SCOPE_PANEL_ID, scopeTabId } from '@/utils/scopeTabIds'
 const store = useSearchStore()
 const { data: filteringScopes } = useFilteringScopes()
 const { data: fieldScopes } = useFieldScopes()
-const { changeScope, isPending } = useScopeChange()
+const { search } = useContentConfig()
 
 const visibleScopes = computed(() =>
   (filteringScopes.value ?? []).filter((scope) => !fieldsConfig.hidden_scopes.includes(scope.id)),
@@ -55,19 +55,15 @@ watch(
   { immediate: true },
 )
 
-// The tab that was clicked while the lookup for its scope runs.
-const pendingScopeId = ref<string | null>(null)
+// Read by screen readers after a tab click. The AI input announces its own scope switch.
+const announcement = ref('')
 
 function select(scopeId: string) {
-  if (isPending.value || scopeId === store.datasetType) return
-  pendingScopeId.value = scopeId
-  // A failed lookup leaves the scope unchanged and is reported through the mutation state,
-  // so the rejection itself needs no handling here.
-  changeScope(scopeId as DatasetType)
-    .catch(() => undefined)
-    .finally(() => {
-      pendingScopeId.value = null
-    })
+  if (scopeId === store.datasetType) return
+  store.selectScope(scopeId as DatasetType)
+  const scopeText =
+    scopeId === 'clinical' || scopeId === 'non_clinical' ? search.scopeStatus[scopeId] : undefined
+  announcement.value = scopeText ? `${scopeText.description} ${search.scopeReset}` : ''
 }
 
 const stripRef = useTemplateRef<HTMLDivElement>('strip')
@@ -88,38 +84,35 @@ function onKeydown(event: KeyboardEvent, index: number) {
 </script>
 
 <template>
-  <div
-    v-if="visibleScopes.length > 1"
-    ref="strip"
-    class="scope-tabs"
-    role="tablist"
-    aria-label="Dataset type"
-  >
-    <button
-      v-for="(scope, index) in visibleScopes"
-      :id="scopeTabId(scope.id)"
-      :key="scope.id"
-      type="button"
-      role="tab"
-      class="scope-tab"
-      :class="[`scope-tab--${scope.id}`, { 'scope-tab--selected': store.datasetType === scope.id }]"
-      :aria-selected="store.datasetType === scope.id"
-      :aria-controls="SCOPE_PANEL_ID"
-      :aria-busy="pendingScopeId === scope.id ? 'true' : undefined"
-      :aria-disabled="isPending ? 'true' : undefined"
-      :tabindex="store.datasetType === scope.id ? 0 : -1"
-      @click="select(scope.id)"
-      @keydown="onKeydown($event, index)"
-    >
-      <span class="scope-tab-label">{{ scope.label }}</span>
-      <Loader v-if="pendingScopeId === scope.id" :size="16" class="spinner" aria-hidden="true" />
-      <Check
-        v-else-if="store.datasetType === scope.id"
-        :size="18"
-        class="scope-tab-check"
-        aria-hidden="true"
-      />
-    </button>
+  <div v-if="visibleScopes.length > 1">
+    <div ref="strip" class="scope-tabs" role="tablist" aria-label="Dataset type">
+      <button
+        v-for="(scope, index) in visibleScopes"
+        :id="scopeTabId(scope.id)"
+        :key="scope.id"
+        type="button"
+        role="tab"
+        class="scope-tab"
+        :class="[
+          `scope-tab--${scope.id}`,
+          { 'scope-tab--selected': store.datasetType === scope.id },
+        ]"
+        :aria-selected="store.datasetType === scope.id"
+        :aria-controls="SCOPE_PANEL_ID"
+        :tabindex="store.datasetType === scope.id ? 0 : -1"
+        @click="select(scope.id)"
+        @keydown="onKeydown($event, index)"
+      >
+        <span class="scope-tab-label">{{ scope.label }}</span>
+        <Check
+          v-if="store.datasetType === scope.id"
+          :size="18"
+          class="scope-tab-check"
+          aria-hidden="true"
+        />
+      </button>
+    </div>
+    <p role="status" class="sr-only">{{ announcement }}</p>
   </div>
 </template>
 
@@ -178,10 +171,6 @@ function onKeydown(event: KeyboardEvent, index: number) {
     outline-offset: 2px;
   }
 
-  &[aria-disabled='true'] {
-    cursor: progress;
-  }
-
   // The selected tab is 4 px taller and joins the 4 px top bar of the frame below it.
   &--selected {
     border-color: transparent;
@@ -202,23 +191,18 @@ function onKeydown(event: KeyboardEvent, index: number) {
   text-align: center;
 }
 
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.spinner {
-  animation: spin 1s linear infinite;
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .scope-tab {
     transition: none;
-  }
-
-  .spinner {
-    animation: none;
   }
 }
 

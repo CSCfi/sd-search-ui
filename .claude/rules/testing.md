@@ -33,7 +33,7 @@ Best for:
 - Dynamic field rendering — does `type: "ontology"` render OntologyPicker?
 - OntologyPicker internal state (selection, tag removal, suggestion triggering)
 - RangePicker validation (from > to, missing unit)
-- ScopeSelector tab semantics (roving tabindex, manual activation, busy state), default-scope watcher, and ScopeStatus (pending delay, removal notice, failure alert); SearchForm rendering of the fields of the selected scope; observation type selector behavior
+- ScopeSelector tab semantics (roving tabindex, manual activation), the reset on tab click, the screen reader announcement, and the default-scope watcher; SearchForm rendering of the fields of the selected scope; observation type selector behavior
 - NonClinicalResults display states (loading, error, empty, count)
 
 ### E2E tests (Playwright — future)
@@ -62,7 +62,7 @@ E2E is not in scope for the initial build. Add once the core search flow is stab
 | RangePicker ISO 8601 output | Unit | 🔴 Critical | Easy to get wrong, hard to notice |
 | OntologyPicker multiselect | Component | 🟡 High | Complex internal state |
 | ScopeSelector + SearchForm fields per scope + observation type selector | Component | 🟡 High | Schema-driven rendering, one scope at a time |
-| `selectScope` and `useScopeChange` value check | Unit | 🔴 Critical | Wrong removal silently changes the search |
+| `selectScope` full reset | Unit | 🔴 Critical | A leftover filter silently changes the search |
 | NonClinicalResults display states | Component | 🟡 High | Count-only response, no resultSet |
 | Full search flow | E2E | 🟡 High | Core user journey |
 | Results rendering | Component | 🟢 Normal | Regression protection |
@@ -198,21 +198,19 @@ Run before every PR that touches the search form or results view.
 - [ ] Clinical shows Diagnosis and no Finding, Severity, Chronicity, Distribution, Result category, Biological species, Strain or Control / Treated
 - [ ] Non-clinical shows the reverse. Shared fields appear in both
 - [ ] Arrow keys move focus between tabs without switching. Enter or Space switches, and focus stays on the tab
-- [ ] Switching removes filters of the other scope and selected values that the new scope does not offer, and a notice names exactly what was removed
-- [ ] A long notice collapses to counts with Show details. Dismiss hides it and focus returns to the selected tab
-- [ ] Switching clears the results area and shows "Start by selecting filters to search … images." Shared filters stay in the form, and Search runs them on the new scope
-- [ ] A slow lookup shows the pending message after about 200 ms, the tabs ignore clicks meanwhile, and a failed lookup shows an alert and keeps the previous scope
+- [ ] Switching resets all filters, shared ones included, and the complementary toggle. No notice appears
+- [ ] Switching clears the results area and shows "Start by selecting filters to search … images." The form is empty
 - [ ] Clinical results show the dataset list. Non-clinical results show only the image count
 - [ ] "Clear search" keeps the selected scope
 - [ ] `?tab=` is written for the selected scope. An invalid value falls back to the default. An old link without `tab` opens in the scope of its scope-only filter, otherwise in Clinical
 - [ ] With only one scope visible (`hidden_scopes`): no tabs and no scope heading, neutral frame, search targets that scope
-- [ ] Screen reader (VoiceOver / NVDA) reads the tab state, the description after a change, the removal notice and the failure alert, each once
-- [ ] AI input that switches scope: tab and frame follow, the AI note lists removed values, and no second notice appears in the frame. AI Apply is disabled while a scope change is pending
+- [ ] Screen reader (VoiceOver / NVDA) reads the tab state and, after a change, the scope description and "Filters were reset.", once
+- [ ] AI input that switches scope: tab and frame follow, the draft is reset and shared filters from before come back only when the AI returns them, and no removal note appears
 
 ### Observation type
 - [ ] Selecting Distinct / Summary updates results
 - [ ] Switching back to Summary removes the observation_type filter
-- [ ] The helper under the switch names Diagnosis in Clinical and Finding in Non-clinical
+- [ ] The Observation group renders in a bordered box in both scopes, and the "Observation type" label is not bold
 
 ### Edge cases
 - [ ] Search with no filters shows a prompt to select at least one filter — does not submit

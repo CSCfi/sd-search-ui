@@ -3,15 +3,8 @@ import { computed, ref } from 'vue'
 import { router } from '@service-router'
 import type { BeaconQueryFilter } from '@/types/beacon.ts'
 import { fieldsConfig } from '@/services/config'
-import { splitByAvailability } from '@/utils/scopeValues'
 
 export type DatasetType = 'all' | 'clinical' | 'non_clinical'
-
-/** What a scope change removed from the draft, for the notice shown to the user. */
-export interface ScopeChange {
-  removedFilters: string[]
-  removedValues: { fieldId: string; labels: string[] }[]
-}
 
 const isComplementaryEnabled = () => fieldsConfig.complementary === true
 
@@ -61,25 +54,6 @@ export const useSearchStore = defineStore('search', () => {
     datasetType.value = type
   }
 
-  // Switch the draft tab and drop draft filters whose field is outside the new scope.
-  // Ids absent from `fieldScopes` are kept. Committed filters are left alone, so the visible
-  // results keep matching the search that produced them. Returns the dropped field ids.
-  const switchScope = (type: DatasetType, fieldScopes?: Map<string, string[]>): string[] => {
-    const dropped =
-      type === 'all'
-        ? []
-        : draftFilters.value
-            .filter((f) => {
-              const fieldScope = fieldScopes?.get(f.id)
-              return fieldScope !== undefined && !fieldScope.includes(type)
-            })
-            .map((f) => f.id)
-
-    datasetType.value = type
-    if (dropped.length > 0) removeFilters(dropped)
-    return dropped
-  }
-
   const setIncludeComplementary = (value: boolean) => {
     if (value && !isComplementaryEnabled()) return
     includeComplementary.value = value
@@ -93,40 +67,12 @@ export const useSearchStore = defineStore('search', () => {
     committedDatasetType.value = scope
   }
 
-  // Clear committed filters when changing scope so previous results disappear.
-  // The caller supplies allowed value keys (`concept_id ?? value`).
-  // Fields without an allowed-values entry keep all their values.
-  const selectScope = (
-    type: DatasetType,
-    fieldScopes?: Map<string, string[]>,
-    allowedValues: Map<string, Set<string>> = new Map(),
-  ): ScopeChange => {
-    const removedFilters = switchScope(type, fieldScopes)
-
-    const removedValues: ScopeChange['removedValues'] = []
-    for (const filter of draftFilters.value) {
-      const allowedKeys = allowedValues.get(filter.id)
-      if (!allowedKeys) continue
-
-      // The AI input and the URL store a single value as a plain string.
-      const values = Array.isArray(filter.value) ? filter.value : [filter.value]
-      const { keptValues, keptLabels, removedLabels } = splitByAvailability(
-        values,
-        filter.label,
-        allowedKeys,
-      )
-      if (removedLabels.length === 0) continue
-
-      removedValues.push({ fieldId: filter.id, labels: removedLabels })
-      const remainingValue = Array.isArray(filter.value) ? keptValues : (keptValues[0] ?? '')
-      setFilter(filter.id, remainingValue, keptLabels, filter.includeDescendantTerms)
-    }
-
-    committedFilters.value = []
-    committedIncludeComplementary.value = false
-    committedDatasetType.value = type
-    void router.replace({ query: { tab: type } })
-    return { removedFilters, removedValues }
+  // The two scopes share no filter state: changing scope resets every filter, the complementary
+  // toggle and the results. Keeping a shared filter would apply a value that the other
+  // scope's value list may not offer.
+  const selectScope = (type: DatasetType) => {
+    datasetType.value = type
+    clearFilters()
   }
 
   // The selected scope stays: the user remains on the scope they chose.
@@ -198,7 +144,6 @@ export const useSearchStore = defineStore('search', () => {
     setFilter,
     removeFilters,
     setDatasetType,
-    switchScope,
     selectScope,
     setIncludeComplementary,
     resetScope,
