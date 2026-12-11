@@ -103,7 +103,7 @@ A group with no field in the selected scope is not rendered. `observation_type` 
 
 ## Scope selector and frame
 
-`SearchForm` exposes slots `scope-selector` (between the filter hint and the frame) and `scope-status` (inside the frame, under the description). The service view fills them with `ScopeSelector` and `ScopeStatus`. The frame is the tabpanel of the selected tab when more than one scope is visible, and a neutral container otherwise. Heading, description, empty-results text and observation helper per scope come from `content.search.scopeStatus` in `content.ts`, and the status messages from `content.search.scopeChange`.
+`SearchForm` exposes the slot `scope-selector` (between the filter hint and the frame). The service view fills it with `ScopeSelector`. The frame is the tabpanel of the selected tab when more than one scope is visible, and a neutral container otherwise. Heading, description, empty-results text and observation helper per scope come from `content.search.scopeStatus` in `content.ts`, and the screen reader text after a reset from `content.search.scopeReset`.
 
 ## Theme (colors, fonts, logo)
 

@@ -30,7 +30,7 @@ Biomedical researchers at universities and research institutions who:
 ## User Journey
 
 1. Researcher logs in via their institutional account (LifeScience AAI)
-2. Researcher picks the scope with the tabs at the top of the form: Clinical (default) or Non-clinical. A researcher searches one scope at a time, because access is applied for one scope at a time. The form shows the shared fields and the fields of the selected scope. Changing the scope removes filters and selected values that the new scope does not offer, clears the results, and tells the researcher what was removed. When a service shows only one scope, there are no tabs
+2. Researcher picks the scope with the tabs at the top of the form: Clinical (default) or Non-clinical. A researcher searches one scope at a time, because access is applied for one scope at a time. The form shows the shared fields and the fields of the selected scope. Changing the scope resets all filters and clears the results. When a service shows only one scope, there are no tabs
 3. Researcher fills in search filters describing their criteria
    (e.g. human tissue, lung, specific staining method, age range) and optionally switches the observation type between Summary and Distinct only
 4. Researcher submits the search and sees matching datasets with image counts

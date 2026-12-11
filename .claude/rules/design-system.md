@@ -86,7 +86,7 @@ Library: `@lucide/vue`. Import icons individually — tree-shakeable.
 | `Info` | Field info tooltip trigger |
 | `Link` | Copy filter URL button |
 | `Check` | Selected scope tab, hidden below the tablet breakpoint |
-| `CircleAlert` | Scope change failure message |
+| `CircleAlert` | AI search input error and mixed-scope message |
 
 ## CSC UI — Setup
 
