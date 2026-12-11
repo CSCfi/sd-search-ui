@@ -269,37 +269,93 @@ describe('searchStore — selectScope', () => {
     return store
   }
 
-  it('sets the scope and removes every draft filter, shared fields included', () => {
+  it('sets the scope and starts with an empty search the first time', () => {
     const store = committedClinicalSearch()
     store.selectScope('non_clinical')
     expect(store.datasetType).toBe('non_clinical')
+    expect(store.committedDatasetType).toBe('non_clinical')
     expect(store.draftFilters).toEqual([])
-  })
-
-  it('clears committed filters and sets the committed scope together', () => {
-    const store = committedClinicalSearch()
-    store.selectScope('non_clinical')
     expect(store.committedFilters).toEqual([])
     expect(store.hasCommittedFilters).toBe(false)
-    expect(store.committedDatasetType).toBe('non_clinical')
   })
 
-  it('resets both the draft and the committed complementary toggle', () => {
+  it('restores draft and committed filters when the user returns to a scope', () => {
+    const store = committedClinicalSearch()
+    store.setFilter('sex', ['Male'])
+    store.selectScope('non_clinical')
+    store.setFilter('finding', ['2'])
+    store.commit()
+    store.selectScope('clinical')
+    expect(store.draftFilters.map((f) => [f.id, f.value])).toEqual([
+      ['diagnosis', ['1']],
+      ['sex', ['Male']],
+    ])
+    expect(store.committedFilters.map((f) => [f.id, f.value])).toEqual([
+      ['diagnosis', ['1']],
+      ['sex', ['Female']],
+    ])
+    expect(store.committedDatasetType).toBe('clinical')
+    store.selectScope('non_clinical')
+    expect(store.committedFilters.map((f) => f.id)).toEqual(['finding'])
+  })
+
+  it('does not copy a shared field from one scope to the other', () => {
+    const store = committedClinicalSearch()
+    store.selectScope('non_clinical')
+    expect(store.draftFilters.some((f) => f.id === 'sex')).toBe(false)
+  })
+
+  it('keeps the complementary toggle per scope', () => {
     const original = fieldsConfig.complementary
     fieldsConfig.complementary = true
     const store = committedClinicalSearch()
     store.setIncludeComplementary(true)
     store.commit()
     store.selectScope('non_clinical')
-    expect(store.committedIncludeComplementary).toBe(false)
     expect(store.includeComplementary).toBe(false)
+    expect(store.committedIncludeComplementary).toBe(false)
+    store.selectScope('clinical')
+    expect(store.includeComplementary).toBe(true)
+    expect(store.committedIncludeComplementary).toBe(true)
     fieldsConfig.complementary = original
   })
 
-  it('rewrites the URL to only the tab', () => {
+  it('does not let later edits change the saved snapshot of another scope', () => {
+    const store = committedClinicalSearch()
+    store.selectScope('non_clinical')
+    store.selectScope('clinical')
+    store.setFilter('diagnosis', ['9'])
+    store.selectScope('non_clinical')
+    store.selectScope('clinical')
+    expect(store.draftFilters.find((f) => f.id === 'diagnosis')?.value).toEqual(['9'])
+    expect(store.committedFilters.find((f) => f.id === 'diagnosis')?.value).toEqual(['1'])
+  })
+
+  it('writes the restored search and the tab to the URL', () => {
     const store = committedClinicalSearch()
     store.selectScope('non_clinical')
     expect(router.replace).toHaveBeenLastCalledWith({ query: { tab: 'non_clinical' } })
+    store.selectScope('clinical')
+    expect(router.replace).toHaveBeenLastCalledWith({
+      query: { diagnosis: '1', sex: 'Female', tab: 'clinical' },
+    })
+  })
+
+  it('does nothing when the scope is already selected', () => {
+    const store = committedClinicalSearch()
+    store.selectScope('clinical')
+    expect(store.draftFilters).toHaveLength(2)
+  })
+
+  it('clearFilters clears only the active scope', () => {
+    const store = committedClinicalSearch()
+    store.selectScope('non_clinical')
+    store.setFilter('finding', ['2'])
+    store.selectScope('clinical')
+    store.clearFilters()
+    expect(store.draftFilters).toEqual([])
+    store.selectScope('non_clinical')
+    expect(store.draftFilters.map((f) => f.id)).toEqual(['finding'])
   })
 })
 

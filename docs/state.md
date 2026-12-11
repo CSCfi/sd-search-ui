@@ -32,8 +32,8 @@ Only the committed scope's query runs. There is no search across both scopes. Th
 The user searches one scope at a time. `store.datasetType` (draft) and `store.committedDatasetType` (last search) hold it.
 
 - `ScopeSelector` (`components/filters/ScopeSelector.vue`) owns the default. A watcher runs on load and when the scope list changes. When the stored scope is not a visible scope (the initial `'all'`, an invalid `?tab=`, a scope hidden by `hidden_scopes`, or an old link without `tab`), it calls `resetScope`. Filters restored from the URL decide first: a scope-only filter opens its own scope. Otherwise the default is `clinical`, or the first visible scope.
-- The two scopes keep no shared filter state. A tab click calls `store.selectScope(type)` synchronously: it resets every draft filter, the complementary toggle and the results. There is no lookup, no pending state and no removal notice. `ScopeSelector` sets a screen reader announcement (scope description plus `content.search.scopeReset`).
-- The AI input decides the scope first. When it switches scope it calls `store.selectScope`, so the draft is reset too. The request carries the old draft, and the response is the complete filter set, so a shared filter such as `sex` comes back only if the AI returns it. Every returned filter is then written to the reset draft. Returned values that the target scope's `/values` list does not offer are dropped without a message (`utils/scopeValues.ts`: `allowedValueKeys`, `splitByAvailability`; key `concept_id ?? value`; the static `controlledValues` when the list is empty).
+- Each scope keeps its own search state in memory (`scopeSnapshots`: draft filters, committed filters, both complementary flags). A tab click calls `store.selectScope(type)` synchronously: it saves the state of the scope being left, restores the state of the target scope (empty on first visit) and rewrites the URL to that restored search. No filter is copied between scopes, so a value is never applied in a scope whose `/values` list does not offer it. Results come back from the TanStack cache. A reload loses the snapshots, and the URL holds only the active scope's search. `ScopeSelector` sets a screen reader announcement with the scope description.
+- The AI input decides the scope first. When it switches scope it calls `store.selectScope`, which restores the target scope's earlier filters. The returned filters are then written over them, and restored filters the response does not mention stay, so a short prompt can add to an earlier search. Without a scope switch the response is still the complete set and clears shown fields it omits. Returned values that the target scope's `/values` list does not offer are dropped without a message (`utils/scopeValues.ts`: `allowedValueKeys`, `splitByAvailability`; key `concept_id ?? value`; the static `controlledValues` when the list is empty).
 
 ### `useFieldScopes` — hidden fields are intentionally included
 
@@ -67,10 +67,10 @@ The user searches one scope at a time. `store.datasetType` (draft) and `store.co
 | `setFilter(id, value, label?)` | Add/update/remove a draft filter. Empty value removes. `label[]` stores display names for concept IDs. |
 | `removeFilters(ids[])` | Remove specific fields from draft only — `committedFilters` unchanged |
 | `setDatasetType(type)` | Update the draft scope only |
-| `selectScope(type)` | Scope change from the selector or the AI input. Sets the draft scope, then runs `clearFilters`: removes all draft and committed filters, both complementary flags, sets `committedDatasetType` and rewrites the URL to only `tab`. Nothing from the old scope survives |
+| `selectScope(type)` | Scope change from the selector or the AI input. Saves the state of the scope being left, restores the target scope's state (empty on first visit), sets `committedDatasetType` and rewrites the URL to the restored search. No-op when the scope is already selected |
 | `resetScope(scope = 'all')` | Set draft and committed scope without touching filters — used for the default scope and for an invalid `?tab=` |
 | `commit()` | Promote all draft state to committed and sync to URL |
-| `clearFilters()` | Clear filters, results and the complementary toggle. Keeps the selected scope and keeps `?tab=` in the URL |
+| `clearFilters()` | Clear filters, results and the complementary toggle of the active scope only. Keeps the selected scope, keeps `?tab=` in the URL and leaves the saved state of other scopes alone |
 | `initFromUrl(filters, scope?)` | Populate store from URL on page load |
 | `setUrlLabel(id, label[])` | Patch display labels onto a filter after concept ID resolution |
 

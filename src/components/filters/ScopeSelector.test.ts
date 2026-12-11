@@ -93,7 +93,7 @@ describe('ScopeSelector — tablist', () => {
     expect(document.activeElement).toBe(tabs(wrapper)[0]!.element)
   })
 
-  it('switches the scope and resets every filter when a tab is activated', async () => {
+  it('switches the scope and restores the earlier filters when the user returns', async () => {
     const store = useSearchStore()
     store.setFilter('sex', 'Female')
     store.setFilter('diagnosis', ['1'])
@@ -103,6 +103,9 @@ describe('ScopeSelector — tablist', () => {
     expect(store.datasetType).toBe('non_clinical')
     expect(store.draftFilters).toEqual([])
     expect(store.committedFilters).toEqual([])
+    await tabs(wrapper)[0]!.trigger('click')
+    expect(store.draftFilters.map((f) => f.id)).toEqual(['sex', 'diagnosis'])
+    expect(store.committedFilters.map((f) => f.id)).toEqual(['sex', 'diagnosis'])
   })
 
   it('keeps the filters when the selected tab is activated again', async () => {
@@ -113,13 +116,11 @@ describe('ScopeSelector — tablist', () => {
     expect(store.draftFilters).toHaveLength(1)
   })
 
-  it('announces the scope description and the reset after a tab click', async () => {
+  it('announces the scope description after a tab click', async () => {
     const wrapper = mountSelector()
     expect(wrapper.find('[role="status"]').text()).toBe('')
     await tabs(wrapper)[1]!.trigger('click')
-    expect(wrapper.find('[role="status"]').text()).toBe(
-      'Search non-clinical images only. Filters were reset.',
-    )
+    expect(wrapper.find('[role="status"]').text()).toBe('Search non-clinical images only.')
   })
 
   it('renders no tabs when only one scope is visible', () => {
